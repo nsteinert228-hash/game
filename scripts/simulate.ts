@@ -54,10 +54,10 @@ const strategies: Strategy[] = [
     name: `build at 1x to tier ${target}, then swing 5x`,
     choose: (s: StreakState) => (tierFor(s.streakSteps) >= target ? 5 : 1),
   })),
-  ...[2, 3].map((target) => ({
-    name: `build at 3x to tier ${target}, then play 1x`,
-    choose: (s: StreakState) => (s.streakSteps >= tierThreshold(target) ? 1 : 3),
-  })),
+  ...[2, 3, 4, 5].flatMap(m => [2, 3].map((target) => ({
+    name: `build at ${m}x to tier ${target}, then play 1x`,
+    choose: (s: StreakState) => (s.streakSteps >= tierThreshold(target) ? 1 : m),
+  }))),
 ];
 
 function percentile(sorted: Float64Array, p: number): number {

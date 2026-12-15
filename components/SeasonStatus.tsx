@@ -85,7 +85,7 @@ export function SeasonStatus({ streak, className = "" }: { streak: SeasonStreak;
         </div>
         {!atTop && (
           <p className="text-right text-sm text-muted">
-            {streak.stepsToNextTier} more hit{streak.stepsToNextTier === 1 ? "" : "s"}
+            {streak.stepsToNextTier} more step{streak.stepsToNextTier === 1 ? "" : "s"}
           </p>
         )}
       </div>

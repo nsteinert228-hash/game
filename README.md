@@ -71,7 +71,8 @@ npm run build && npm run test:e2e   # Playwright; uses a balluptop_e2e database
 - `npm run make-admin -- you@example.com`: gives an existing account the admin role.
 
 Results at the time of writing:
-- Simulation (rules 2026.2), mean points per 30-card season with monthly resets: always the 100 stop 1,693; always 500, 1,504; always 50, 1,404. The best strategy (build to tier 2 at 100, then hold at 50) is +2.5%. The top stops have the higher 99th percentile (always 500: 2,333; always 100: 2,233).
+- Simulation (rules 2026.3, 20,000 users × 180 days per strategy, seed 1). Mean points per 30-card season were 1,693 at 100 and 1,666 at 500. Building to tier 2 at 500 and switching to 100 had the highest mean among the tested strategies (+4.2%). These are independent draws at target probabilities.
+- NBA cards can show up to 20 prior appearances in the previous 120 days. Locked cards poll for provisional stats every 30 seconds while visible. Live readings never award points. Missing NBA records or zero minutes require confirmation before voiding.
 - Backtest on 40 synthetic days with only NFL and NBA enabled: 29 cards (15 NBA, 14 NFL). All 11 days without a card fall before the NBA season starts, on days with no NFL game. 40% of stops were modelled. Hit rates by stop: 50: 70%, 100: 41%, 200: 22%, 300: 16%, 400: 6%, 500: 11%. That sample is small and synthetic; recalibrate on recorded real data.
 
 Set `PW_CHROMIUM_PATH` to use an already-installed Chromium for the E2E suite. `E2E_SHOTS=<dir>` saves a screenshot of every screen (`E2E_COLOR_SCHEME=dark` for the dark theme).
@@ -84,7 +85,7 @@ Follow **[docs/SETUP.md](docs/SETUP.md)**, a step-by-step guide covering domain,
 
 - Name: **Ball Up Top**.
 - The six stops are shown as what they are worth: **50, 100, 200, 300, 400 and 500 points**. A hit scores that × your **streak tier** (1x to 5x), which is the only multiplier players see. In the code and database a stop is still a `multiplier` (0.5 to 5) of `BASE_POINTS`.
-- Steps: every hit at 100 to 500 is **one step**; 3 steps raise the streak tier. A hit at 50 scores but gives no step. A miss takes the steps back to 0. The 50 stop can be taken at most twice in a row.
+- Steps: a hit earns 1 step at 100, 2 at 200–400 and 3 at 500. Every 3 steps raise the tier for the next pick. Cards created before 2026.3 retain their original step awards. A hit at 50 scores but gives no step. A miss takes the steps back to 0. The 50 stop can be taken at most twice in a row.
 - A player can **sit a card out** (and change their mind until the game starts). Sitting out, or not picking at all, changes nothing: no points, no step, and the tier stays (`MISSED_DAY_RESETS_STREAK: false`).
 - **One public leaderboard.** There are no private leagues.
 - Sign-in: the first sign-in is by **email link**, which proves the address. A player can then **create a password** (at the welcome step or on the profile) and sign in with email and password from then on. Changing a password needs the current one. A forgotten password is replaced by signing in with an email link ("Forgot password?") and setting a new one within 15 minutes. Changing a password signs out the player's other devices. Hashes (scrypt, salted) live in their own table; password attempts are limited to 10 per email and 40 per network every 15 minutes.
@@ -108,4 +109,4 @@ These are still placeholders:
 - Minimum age and allowed regions. `lib/eligibility.ts` lets everyone in; onboarding still collects date of birth and region and requires the 18+ checkbox.
 - The balldontlie questions in `docs/balldontlie-checks.md`.
 
-Not built (out of scope or optional): payments and prizes, native apps, multiple cards per day, unders, live in-game stats, chat, and web push (email notifications only).
+Not built (out of scope or optional): payments and prizes, native apps, multiple cards per day, unders, chat, and web push (email notifications only).

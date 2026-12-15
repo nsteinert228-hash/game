@@ -116,7 +116,7 @@ describe("sitting a card out", () => {
     const cards = [];
     for (const d of days) cards.push(await makeCard(d, start(d)));
     const at = (c: { startsAt: Date }) => new Date(c.startsAt.getTime() - 1000);
-    // Day 1: a 3x hit is worth one step. Day 2: 0.5x. Day 3: sat out. Day 4: 0.5x again.
+    // Day 1: a 3x hit is worth two steps. Day 2: 0.5x. Day 3: sat out. Day 4: 0.5x again.
     await submitPick({ userId: user.id, cardId: cards[0].id, cardStopId: stopId(cards[0], 3), now: at(cards[0]) });
     await submitPick({ userId: user.id, cardId: cards[1].id, cardStopId: stopId(cards[1], 0.5), now: at(cards[1]) });
     await sitOut({ userId: user.id, cardId: cards[2].id, now: at(cards[2]) });
@@ -126,7 +126,7 @@ describe("sitting a card out", () => {
       await settleCard(c.id, { kind: "value", value: 38 }, { actorId: "system" });
     }
     const u = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
-    expect(u.streakSteps).toBe(1); // only the 3x hit stepped
+    expect(u.streakSteps).toBe(2); // only the 3x hit stepped
     expect(u.totalPoints).toBe(300 + 50 + 50);
     expect(u.consecutiveSafePicks).toBe(2); // the sat-out day did not break or add to the run
     // A fifth card: 0.5x is now unavailable, since sitting out did not reset the count.
@@ -154,12 +154,24 @@ describe("settlement", () => {
     const a = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
     const b = await prisma.user.findUniqueOrThrow({ where: { id: bob.id } });
     expect(a.totalPoints).toBe(200);
-    expect(a.streakSteps).toBe(1);
+    expect(a.streakSteps).toBe(2);
     expect(b.totalPoints).toBe(0);
     const outcomes = await prisma.stopOutcome.findMany({ include: { cardStop: true } });
     expect(outcomes).toHaveLength(6);
     expect(outcomes.filter((o) => o.hit).map((o) => o.cardStop.multiplier).sort()).toEqual([0.5, 1, 2]);
     expect(await prisma.auditLog.count({ where: { action: "card.settle" } })).toBe(1);
+  });
+
+  it("replays each card with its original step awards after a correction", async () => {
+    const { bob, card } = await setup();
+    await prisma.card.update({ where: { id: card.id }, data: { configVersion: "2026.2" } });
+    await settleCard(card.id, { kind: "value", value: 28 }, { actorId: "system" });
+    const next = await makeCard("2026-01-11", start("2026-01-11"));
+    await submitPick({ userId:bob.id, cardId:next.id, cardStopId:stopId(next,5), now:new Date(next.startsAt.getTime()-1000) });
+    await lockDueCards(next.startsAt);
+    await settleCard(next.id, { kind:"value", value:45 }, { actorId:"system" });
+    await settleCard(card.id, { kind:"value", value:45 }, { actorId:"system" });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id:bob.id } })).toMatchObject({ streakSteps:4, totalPoints:1000 });
   });
 
   it("is idempotent", async () => {

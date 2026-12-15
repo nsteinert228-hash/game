@@ -8,8 +8,6 @@ export default function RulesPage() {
   const tiers = Array.from({ length: c.MAX_TIER }, (_, i) => i + 1);
   const safe = c.STOPS.find((s) => s.isSafe);
   const worth = c.STOPS.map((s) => stopPoints(s.multiplier));
-  const stepStops = c.STOPS.filter((s) => s.streakSteps > 0).map((s) => stopPoints(s.multiplier));
-  const stepRange = stepStops.length > 1 ? `${stepStops[0]} to ${stepStops[stepStops.length - 1]}` : `${stepStops[0]}`;
   const exampleStop = c.STOPS.find((s) => s.multiplier === 2) ?? c.STOPS[c.STOPS.length - 1];
   const exampleTier = Math.min(3, c.MAX_TIER);
   return (
@@ -48,7 +46,7 @@ export default function RulesPage() {
         <h2 className="eyebrow">Streak tier</h2>
         <p className="mt-3">
           Your streak tier multiplies every hit. It starts at 1x and goes up one tier for every {c.STEPS_PER_TIER} steps, to a top tier of{" "}
-          {c.MAX_TIER}x.
+          {c.MAX_TIER}x. A higher tier applies to your next pick.
         </p>
         <ul className="mt-4 grid grid-cols-5 gap-px overflow-hidden rounded-2xl border border-line bg-line text-center">
           {tiers.map((t) => (
@@ -60,7 +58,7 @@ export default function RulesPage() {
         </ul>
         <dl className="mt-4 divide-y divide-line border-y border-line text-sm">
           {[
-            [`Hit at ${stepRange}`, "+1 step"],
+            ...c.STOPS.filter(s => s.streakSteps > 0).map(s => [`Hit at ${stopPoints(s.multiplier)}`, `+${s.streakSteps} step${s.streakSteps === 1 ? "" : "s"}`]),
             ...(safe ? [[`Hit at ${stopPoints(safe.multiplier)}`, "Points, no step"]] : []),
             ["Sit out, or no pick", c.MISSED_DAY_RESETS_STREAK ? "Steps back to 0" : "Nothing changes"],
             ["Miss", "Steps back to 0"],

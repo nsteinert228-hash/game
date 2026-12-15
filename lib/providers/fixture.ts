@@ -13,6 +13,7 @@ import path from "node:path";
 import type {
   Game,
   GameOdds,
+  PastGame,
   GameStatus,
   InjuryEntry,
   OddsProvider,
@@ -29,6 +30,7 @@ import { ProviderError } from "./types";
 
 export type ProviderMethod =
   | "getPlayerPropLines"
+  | "getGameLog"
   | "getGameOdds"
   | "listPlayersWithProps"
   | "getSchedule"
@@ -162,6 +164,9 @@ export class FixtureProvider implements OddsProvider, StatsProvider {
   }
   getInjuryReport(gameId: string): Promise<InjuryEntry[]> {
     return Promise.resolve(this.replay<InjuryEntry[]>("getInjuryReport", [gameId], () => []));
+  }
+  async getGameLog(playerId: string, stat: StatType, before: string) {
+    return this.replay<PastGame[]>("getGameLog", [playerId, stat, before], () => []);
   }
   getPlayerRecentAverages(playerId: string, stat: StatType, games: number): Promise<number | null> {
     return Promise.resolve(this.replay<number | null>("getPlayerRecentAverages", [playerId, stat, games], () => null));

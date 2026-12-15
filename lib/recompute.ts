@@ -3,7 +3,7 @@
  * and pick score fields are a cache of this; settlement and re-settlement
  * use this same code path (spec 7 and 2.7).
  */
-import { gameConfig, type GameConfig } from "@/config/game";
+import { rulesForCard, gameConfig, type GameConfig } from "@/config/game";
 import type { Db } from "@/lib/db";
 import { seasonKey } from "@/lib/gameday";
 import { applyOutcome, INITIAL_STREAK_STATE, startSeason, type CardOutcome, type StreakState } from "@/lib/scoring";
@@ -17,7 +17,7 @@ export interface RecomputeResult {
 export async function recomputeUser(db: Db, userId: string, now: Date = new Date(), config: GameConfig = gameConfig): Promise<RecomputeResult> {
   const picks = await db.pick.findMany({
     where: { userId },
-    include: { card: { select: { gameDay: true, startsAt: true, status: true } }, cardStop: { select: { multiplier: true } } },
+    include: { card: { select: { gameDay: true, configVersion: true, startsAt: true, status: true } }, cardStop: { select: { multiplier: true } } },
   });
   picks.sort((a, b) => a.card.gameDay.localeCompare(b.card.gameDay) || a.card.startsAt.getTime() - b.card.startsAt.getTime());
 
@@ -55,14 +55,15 @@ export async function recomputeUser(db: Db, userId: string, now: Date = new Date
     const multiplier = p.cardStop.multiplier;
     const outcome: CardOutcome =
       p.result === "hit" ? { kind: "hit", multiplier } : p.result === "miss" ? { kind: "miss", multiplier } : { kind: "void", multiplier };
-    const scored = applyOutcome(state, outcome, config);
+    const rules = rulesForCard(p.card.configVersion, config);
+    const scored = applyOutcome(state, outcome, rules);
     state = scored.after;
     const data = {
       tierAtPick: scored.tierAtPick,
       pointsAwarded: scored.points,
       streakStepsBefore: scored.streakStepsBefore,
       streakStepsAfter: scored.streakStepsAfter,
-      configVersion: config.CONFIG_VERSION,
+      configVersion: rules.CONFIG_VERSION,
     };
     const changed =
       p.tierAtPick !== data.tierAtPick ||

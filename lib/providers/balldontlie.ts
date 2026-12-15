@@ -15,6 +15,7 @@ import { normaliseFeed, type PropLine } from "@/lib/lines";
 import type {
   Game,
   GameOdds,
+  PastGame,
   GameStatus,
   GameStatusKind,
   InjuryEntry,
@@ -432,6 +433,13 @@ export class BalldontlieOddsProvider implements OddsProvider {
 // ---------------------------------------------------------------------------
 // StatsProvider
 
+function nbaValue(r: Json, stat: StatType): number | null {
+  const fields = { points: ["pts"], rebounds: ["reb"], assists: ["ast"], threes_made: ["fg3m"], pra: ["pts", "reb", "ast"] };
+  const keys = fields[stat as keyof typeof fields];
+  if (!keys || !keys.every(k => Number.isInteger(r[k]) && r[k] >= 0)) return null;
+  return keys.reduce((sum, k) => sum + r[k], 0);
+}
+
 export class BalldontlieStatsProvider implements StatsProvider {
   readonly name = "balldontlie-stats";
   constructor(private bdl: Balldontlie) {}
@@ -479,8 +487,33 @@ export class BalldontlieStatsProvider implements StatsProvider {
   }
 
   async getGameStatus(gameId: string): Promise<GameStatus> {
-    const { game } = await this.bdl.game(gameId);
-    return { gameId, status: game.status, startsAt: game.startsAt };
+    const { game, raw } = await this.bdl.game(gameId);
+    return { gameId, status: game.status, startsAt: game.startsAt,
+      period: Number.isInteger(raw.period) ? raw.period : undefined,
+      clock: typeof raw.time === "string" ? raw.time.trim() : undefined };
+  }
+
+  async getGameLog(playerId: string, stat: StatType, before: string): Promise<PastGame[]> {
+    const { sport, raw } = splitId(playerId);
+    if (sport !== "nba") return [];
+    const day = Date.parse(before);
+    const rows = await this.bdl.client.all("/v1/stats", {
+      "player_ids[]": [raw],
+      start_date: new Date(day - 120 * 86400000).toISOString().slice(0, 10),
+      end_date: new Date(day - 86400000).toISOString().slice(0, 10),
+    }, 3600000);
+    const log = new Map<string, PastGame>();
+    for (const r of rows) {
+      const date = r.game?.date?.slice(0, 10);
+      const minutes = mmssToMinutes(r.min);
+      const value = nbaValue(r, stat);
+      if (!date || date >= before || !(minutes > 0) || value == null) continue;
+      if (r.game.status_state ? r.game.status_state !== "final" : !/^final/i.test(r.game.status ?? "")) continue;
+      const attempts = stat === "threes_made" ? r.fg3a : r.fga;
+      log.set(date, { date, value, minutes, attempts: Number.isInteger(attempts) ? attempts : null,
+        home: r.team?.id && r.game.home_team_id ? r.team.id === r.game.home_team_id : null });
+    }
+    return [...log.values()].sort((a,b) => a.date.localeCompare(b.date)).slice(-20);
   }
 
   async getPlayerStat(gameId: string, playerId: string, stat: StatType): Promise<PlayerStatResult> {
@@ -491,10 +524,9 @@ export class BalldontlieStatsProvider implements StatsProvider {
       case "nba": {
         const rows = (await c.get("/v1/stats", { "game_ids[]": [raw], "player_ids[]": [pid] })).data as Json[];
         const r = rows?.[0];
-        // balldontlie warns that stats do not distinguish DNP: treat zero minutes as no participation.
-        if (!r || mmssToMinutes(r.min) <= 0) return { value: null, participated: false };
-        const v: Record<string, number> = { points: r.pts, rebounds: r.reb, assists: r.ast, threes_made: r.fg3m, pra: r.pts + r.reb + r.ast };
-        return { value: v[stat] ?? null, participated: true };
+        // Missing records and zero minutes do not establish a DNP. Retry, then hold for review.
+        if (!r || mmssToMinutes(r.min) <= 0) throw new ProviderError(this.name, "NBA participation unconfirmed");
+        return { value: nbaValue(r, stat), participated: true };
       }
       case "nfl": {
         const rows = (await c.get("/nfl/v1/stats", { "game_ids[]": [raw], "player_ids[]": [pid] })).data as Json[];
@@ -568,14 +600,8 @@ export class BalldontlieStatsProvider implements StatsProvider {
     const c = this.bdl.client;
     let values: { date: string; v: number }[] = [];
     if (sport === "nba") {
-      const start = new Date(now.getTime() - 120 * 86400000).toISOString().slice(0, 10);
-      const rows = await c.all("/v1/stats", { "player_ids[]": [raw], start_date: start }, 3600000);
-      values = rows
-        .filter((r) => mmssToMinutes(r.min) > 0)
-        .map((r) => ({
-          date: r.game?.date ?? "",
-          v: ({ points: r.pts, rebounds: r.reb, assists: r.ast, threes_made: r.fg3m, pra: r.pts + r.reb + r.ast } as Record<string, number>)[stat],
-        }));
+      const log = await this.getGameLog(playerId, stat, gameDayFor(now));
+      values = log.map(g => ({ date: g.date, v: g.value }));
     } else if (sport === "mlb" || sport === "nfl") {
       const rows = await c.all(`/${sport}/v1/stats`, { "player_ids[]": [raw], "seasons[]": [season] }, 3600000);
       values = rows.map((r) => ({

@@ -27,6 +27,13 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   const displayName = `e2e_${Date.now() % 1_000_000}`;
   page.on("dialog", (d) => d.accept());
 
+  await page.route("**/api/cards/context", route => route.fulfill({ json: {
+    cardId,
+    games: [27, 29, 35, 40, 22, 33].map((value,i) => ({
+      date: "2026-10-0" + (i+1), value, minutes:32, attempts:20, home:i%2 === 0,
+    })),
+    live: { value: 18, period: 2, clock: "2:45", final:false, checkedAt: new Date().toISOString() },
+  }}));
   // Landing: the card and slider are visible without signing in.
   const started = Date.now();
   // The server-rendered card may be up to 15 s stale; the client refetches at once.
@@ -37,14 +44,22 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   await expect(page.getByTestId("tier")).toHaveText("1x");
   await expect(page.getByTestId("season-points")).toHaveText("0");
   await expect(page.getByTestId("steps")).toHaveText("0 of 3 steps to 2x");
-  // The 50 stop scores but gives no step; every stop from 100 up gives one.
+  // The 50 stop scores but gives no step; harder picks can advance multiple steps.
   await page.getByRole("radio", { name: /worth 50$/ }).check({ force: true });
   await expect(page.getByTestId("preview-steps")).toHaveText("No step");
   await page.getByRole("radio", { name: /worth 500$/ }).check({ force: true });
-  await expect(page.getByTestId("preview-steps")).toHaveText("+1 step");
+  await expect(page.getByTestId("preview-steps")).toHaveText("+3 steps");
   await page.getByRole("radio", { name: /Over 32\.5 points, worth 200$/ }).check({ force: true });
   await expect(page.getByTestId("preview-points")).toHaveText("+200");
-  await expect(page.getByTestId("preview-steps")).toHaveText("+1 step");
+  await expect(page.getByTestId("preview-steps")).toHaveText("+2 steps");
+  await expect(page.getByText("3/6 over 32.5")).toBeVisible();
+  await page.getByRole("button", { name:"L5", exact:true }).click();
+  await expect(page.getByText("3/5 over 32.5")).toBeVisible();
+  await page.getByRole("button", { name:/Drag threshold/ }).press("ArrowUp");
+  await expect(page.getByText("1/5 over 35.5")).toBeVisible();
+  await page.getByRole("button", { name:/Drag threshold/ }).press("ArrowDown");
+  await expect(page.getByText("How everyone picked")).toHaveCount(0);
+  await expect(page.getByText(/15 more needed/)).toHaveCount(0);
   // The whole pick fits on a phone screen: the button sits above the bottom nav.
   const lockIn = await page.getByRole("button", { name: "Sign in to lock it in" }).boundingBox();
   const nav = await page.getByRole("navigation", { name: "Main" }).boundingBox();
@@ -99,6 +114,8 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   db("start-game", cardId);
   await page.reload();
   await expect(page.getByText("How everyone picked")).toBeVisible();
+  await expect(page.getByText(/15 more needed/)).toBeVisible();
+  await expect(page.getByText(/100% picked your line/)).toBeVisible();
   await shot(page, "04-locked");
 
   // An admin settles the card at 34 points (the line for the 200 stop was 32.5).
@@ -118,10 +135,10 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   await page.goto("/");
   await expect(page.getByTestId("result")).toHaveText("Hit");
   await expect(page.getByTestId("result-points")).toHaveText("+200");
-  // The season panel shows the points and the one step earned by the hit.
+  // The season panel shows the points and the two steps earned by the hit.
   await expect(page.getByTestId("season-points")).toHaveText("200");
   await expect(page.getByTestId("tier")).toHaveText("1x");
-  await expect(page.getByTestId("steps")).toHaveText("1 of 3 steps to 2x");
+  await expect(page.getByTestId("steps")).toHaveText("2 of 3 steps to 2x");
   await shot(page, "07-result");
 
   // The leaderboard has them on top with 200 points.

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../components/game-log.css";
 
 /*
  * Ball Up Top: paper, ink and one ball.

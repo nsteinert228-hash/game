@@ -50,24 +50,24 @@ describe("points on a hit, for every stop at every tier", () => {
     }
   }
   it("uses the tier held before the pick was settled", () => {
-    // 2 steps (tier 1) + a 3x hit (+1 step -> tier 2): scored at tier 1.
+    // 2 steps (tier 1) + a 3x hit (+2 steps -> tier 2): scored at tier 1.
     const r = applyOutcome(state({ streakSteps: 2 }), { kind: "hit", multiplier: 3 });
     expect(r.tierAtPick).toBe(1);
     expect(r.points).toBe(300);
-    expect(r.after.streakSteps).toBe(3);
+    expect(r.after.streakSteps).toBe(4);
     expect(tierFor(r.after.streakSteps)).toBe(2);
   });
 });
 
 describe("streak transitions", () => {
-  it("every hit from 1x to 5x adds exactly one step", () => {
+  it("a hit adds up to three steps", () => {
     for (const m of [1, 2, 3, 4, 5]) {
       const r = applyOutcome(state({ streakSteps: 4 }), { kind: "hit", multiplier: m });
-      expect(r.after.streakSteps).toBe(5);
+      expect(r.after.streakSteps).toBe(4 + (m === 5 ? 3 : Math.min(2, m)));
     }
   });
   it("only the 0.5x stop gives no step", () => {
-    expect(gameConfig.STOPS.map((s) => [s.multiplier, s.streakSteps])).toEqual([[0.5, 0], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1]]);
+    expect(gameConfig.STOPS.map((s) => [s.multiplier, s.streakSteps])).toEqual([[0.5, 0], [1, 1], [2, 2], [3, 2], [4, 2], [5, 3]]);
   });
   it("a 0.5x hit protects but does not advance the streak", () => {
     const r = applyOutcome(state({ streakSteps: 7, currentHitStreak: 3 }), { kind: "hit", multiplier: 0.5 });
@@ -109,14 +109,14 @@ describe("streak transitions", () => {
       { kind: "miss", multiplier: 1 },
       { kind: "hit", multiplier: 1 },
     ]);
-    expect(s.bestStreakSteps).toBe(2);
+    expect(s.bestStreakSteps).toBe(6);
     expect(s.streakSteps).toBe(1);
   });
   it("caps the tier while steps keep growing", () => {
     const outcomes: CardOutcome[] = Array.from({ length: 15 }, () => ({ kind: "hit", multiplier: 5 }));
     const { scored, state: s } = replay(outcomes);
-    expect(s.streakSteps).toBe(15);
-    expect(scored.map((x) => x.tierAtPick)).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5]);
+    expect(s.streakSteps).toBe(45);
+    expect(scored.map((x) => x.tierAtPick)).toEqual([1, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]);
     expect(scored[14].points).toBe(2500);
   });
 });
@@ -160,7 +160,7 @@ describe("helpers", () => {
   });
   it("previews points and streak effect", () => {
     const p = previewPick({ streakSteps: 5 }, 3);
-    expect(p).toMatchObject({ tier: 2, points: 600, streakStepsOnHit: 6, tierOnHit: 3, streakStepsOnMiss: 0, tierOnMiss: 1 });
+    expect(p).toMatchObject({ tier: 2, points: 600, streakStepsOnHit: 7, tierOnHit: 3, streakStepsOnMiss: 0, tierOnMiss: 1 });
   });
   it("replay is deterministic", () => {
     const outcomes: CardOutcome[] = [
@@ -173,6 +173,6 @@ describe("helpers", () => {
       { kind: "miss", multiplier: 5 },
     ];
     expect(replay(outcomes)).toEqual(replay(outcomes));
-    expect(replay(outcomes).state.totalPoints).toBe(100 + 200 + 300 + 100);
+    expect(replay(outcomes).state.totalPoints).toBe(100 + 200 + 600 + 100);
   });
 });

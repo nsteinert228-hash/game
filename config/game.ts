@@ -83,17 +83,17 @@ export interface GameConfig {
 }
 
 export const gameConfig: GameConfig = {
-  CONFIG_VERSION: "2026.2",
+  CONFIG_VERSION: "2026.3",
   BASE_POINTS: 100,
-  // Decided: every hit from 1x to 5x is worth one step toward the next streak
+  // Decided: harder picks earn up to three steps toward the next streak
   // tier. A 0.5x hit scores points but no step, and sitting out changes nothing.
   STOPS: [
     { multiplier: 0.5, targetProbability: 0.85, streakSteps: 0, isSafe: true },
     { multiplier: 1, targetProbability: 0.5, streakSteps: 1, isSafe: false },
-    { multiplier: 2, targetProbability: 0.25, streakSteps: 1, isSafe: false },
-    { multiplier: 3, targetProbability: 0.165, streakSteps: 1, isSafe: false },
-    { multiplier: 4, targetProbability: 0.125, streakSteps: 1, isSafe: false },
-    { multiplier: 5, targetProbability: 0.1, streakSteps: 1, isSafe: false },
+    { multiplier: 2, targetProbability: 0.25, streakSteps: 2, isSafe: false },
+    { multiplier: 3, targetProbability: 0.165, streakSteps: 2, isSafe: false },
+    { multiplier: 4, targetProbability: 0.125, streakSteps: 2, isSafe: false },
+    { multiplier: 5, targetProbability: 0.1, streakSteps: 3, isSafe: false },
   ],
   MAIN_MULTIPLIER: 1,
   MIN_STOPS: 3,
@@ -161,4 +161,14 @@ export function formatMultiplier(m: number): string {
  */
 export function stopPoints(multiplier: number, config: GameConfig = gameConfig): number {
   return Math.round(config.BASE_POINTS * multiplier);
+}
+
+// A correction must replay the rules that were in force when the card was created.
+export function rulesForCard(version: string, current = gameConfig): GameConfig {
+  if (version !== "2026.2" && version !== "2026.1") return current;
+  return {
+    ...current,
+    CONFIG_VERSION: version,
+    STOPS: current.STOPS.map(stop => ({ ...stop, streakSteps: stop.isSafe ? 0 : 1 })),
+  };
 }

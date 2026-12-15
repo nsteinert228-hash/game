@@ -1,6 +1,8 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { gameConfig, stopPoints } from "@/config/game";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { GameLog } from "./GameLog";
+import { regulationPace, type CardContext } from "@/lib/card-context";
+import { gameConfig, rulesForCard, stopPoints } from "@/config/game";
 import { previewPick } from "@/lib/scoring";
 import type { CardView, MyCardState } from "@/lib/views";
 import { Slider } from "./Slider";
@@ -31,10 +33,18 @@ export function Today({ initial }: { initial: TodayData }) {
   const card = data.card;
   const me = data.me;
 
+  const [context, setContext] = useState<CardContext | null>(null);
+  const current = context?.cardId === card?.id ? context : null;
+  const latest = useRef(0);
   const refresh = useCallback(async () => {
-    const res = await fetch("/api/cards/today", { cache: "no-store", credentials: "same-origin" });
-    if (res.ok) setData(await res.json());
-    setLoaded(true);
+    const id = ++latest.current;
+    try {
+      const res = await fetch("/api/cards/today", { cache: "no-store", credentials: "same-origin" });
+      if (!res.ok) return;
+      const next: TodayData = await res.json();
+      if (id === latest.current) setData(next);
+    } catch { /* Keep the previous card until the next refresh. */ }
+    finally { if (id === latest.current) setLoaded(true); }
   }, []);
 
   useEffect(() => {
@@ -51,7 +61,7 @@ export function Today({ initial }: { initial: TodayData }) {
     try {
       pending = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null");
     } catch {}
-    const fromPending = pending?.cardId === card.id ? pending.stopId : null;
+    const fromPending = pending?.cardId === card.id && card.stops.some(s => s.id === pending.stopId) ? pending.stopId : null;
     const one = card.stops.find((s) => s.multiplier === gameConfig.MAIN_MULTIPLIER)?.id ?? card.stops[0]?.id ?? null;
     if (me?.pick) setSelected(me.pick.cardStopId);
     else if (fromPending) setSelected(fromPending);
@@ -62,18 +72,38 @@ export function Today({ initial }: { initial: TodayData }) {
   const lockMs = card ? new Date(card.startsAt).getTime() - now.getTime() : 0;
   const status = card ? (card.status === "open" && lockMs <= 0 ? "locked" : card.status) : null;
 
-  // Refetch when the card locks so the pick distribution appears.
   useEffect(() => {
-    if (card?.status === "open" && lockMs <= 0 && lockMs > -1500) void refresh();
-  }, [card?.status, lockMs, refresh]);
+    if (status === "locked" && card?.status === "open") void refresh();
+    const poll = () => { if (!document.hidden) void refresh(); };
+    const timer = setInterval(poll, status === "locked" ? 30000 : 120000);
+    document.addEventListener("visibilitychange", poll);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
+  }, [card?.status, status, refresh]);
 
+  useEffect(() => {
+    if (!card || card.sport !== "nba" || status === "void") return;
+    const controller = new AbortController();
+    const poll = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch("/api/cards/context", { signal: controller.signal, cache: "no-store" });
+        if (res.ok) setContext(await res.json());
+      } catch { /* Supplementary data is optional. */ }
+    };
+    void poll();
+    const timer = status === "locked" ? setInterval(poll, 30000) : undefined;
+    document.addEventListener("visibilitychange", poll);
+    return () => { controller.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
+  }, [card?.id, card?.sport, card?.status, status]);
+
+  const rules = rulesForCard(card?.configVersion ?? gameConfig.CONFIG_VERSION);
   const streak = me?.streak ?? emptyStreak(data.gameDay.slice(0, 7));
   const streakSteps = streak.streakSteps;
   const safeStop = card?.stops.find((s) => gameConfig.STOPS.find((c) => c.multiplier === s.multiplier)?.isSafe);
   const disabledIds = me?.eligibility.safeStopDisabled && safeStop ? [safeStop.id] : [];
-  const selectedStop = card?.stops.find((s) => s.id === selected) ?? null;
+  const selectedStop = card?.stops.find((s) => s.id === selected && !disabledIds.includes(s.id)) ?? null;
   const pickedStop = card?.stops.find((s) => s.id === me?.pick?.cardStopId) ?? null;
-  const preview = useMemo(() => (selectedStop ? previewPick({ streakSteps }, selectedStop.multiplier) : null), [selectedStop, streakSteps]);
+  const preview = selectedStop ? previewPick({ streakSteps }, selectedStop.multiplier, rules) : null;
   const canPlay = Boolean(me?.profileComplete);
 
   async function put(body: object, kind: "pick" | "sit") {
@@ -95,7 +125,7 @@ export function Today({ initial }: { initial: TodayData }) {
   }
 
   async function submit() {
-    if (!card || !selected) return;
+    if (!card || !selected || !selectedStop) return;
     if (!me || !me.profileComplete) {
       localStorage.setItem(PENDING_KEY, JSON.stringify({ cardId: card.id, stopId: selected }));
       window.location.href = me ? `/welcome?next=${encodeURIComponent("/")}` : `/signin?callbackUrl=${encodeURIComponent("/")}`;
@@ -131,6 +161,14 @@ export function Today({ initial }: { initial: TodayData }) {
   const showSatOut = Boolean(me && !me.pick && status !== "void");
   const hasSummary = showPick || showSatOut;
   const tierNow = streak.tier;
+  const saved = pickedStop && previewPick({ streakSteps }, pickedStop.multiplier, rules);
+  const savedSteps = saved ? saved.streakStepsOnHit - streakSteps : 0;
+  const live = current?.live;
+  const recent = live && now.getTime() - Date.parse(live.checkedAt) < 120000 ? live : null;
+  const pace = regulationPace(recent);
+  const target = pickedStop ? Math.floor(pickedStop.line) + 1 : null;
+  const chartStop = choosing ? selectedStop : pickedStop ?? card.stops.find(stop => stop.multiplier === 1);
+  const available = card.stops.filter(stop => !disabledIds.includes(stop.id));
 
   // What a hit at the selected stop does to the steps.
   const stepsGained = preview ? preview.streakStepsOnHit - streakSteps : 0;
@@ -161,8 +199,25 @@ export function Today({ initial }: { initial: TodayData }) {
           <span className="font-medium text-text">{cap(card.statLabel)}</span>
           <span>{matchup}</span>
         </p>
-        {card.contextLine && <p className="mt-0.5 text-sm text-muted">{card.contextLine}</p>}
+        {!current?.games.length && card.contextLine && <p className="mt-0.5 text-sm text-muted">{card.contextLine}</p>}
       </section>
+
+      {status === "locked" && card.sport === "nba" && (
+        <section className="mt-4 rounded-2xl bg-panel p-4" aria-live="polite">
+          {recent ? <>
+            <p className="eyebrow">{recent.final ? "Final · pending confirmation" : ["Live", recent.period ? (recent.period > 4 ? "OT" + (recent.period - 4) : "Q" + recent.period) : "", recent.clock].filter(Boolean).join(" · ")}</p>
+            <p className="my-2 text-2xl font-semibold">{recent.value}{target != null && " / " + target} {card.statLabel}</p>
+            {target != null && <>
+              <progress className="w-full accent-accent" value={Math.min(target,recent.value)} max={target} />
+              <p>{recent.value >= target ? "Over your line" : (target - recent.value) + (recent.final ? " short" : " more needed")}</p>
+            </>}
+            {pace != null && <p className="text-sm">On pace for {pace} {card.statLabel} in regulation</p>}
+            <p className="text-xs text-muted">Provisional · Checked {new Date(recent.checkedAt).toLocaleTimeString()}</p>
+          </> : <p>Locked · Waiting for a confirmed stat update</p>}
+          {saved && <p className="mt-2 text-sm">A hit brings you to {(streak.totalPoints + saved.points).toLocaleString("en-US")} points and {saved.tierOnHit}x next pick.</p>}
+          {me?.rankOnHit != null && <p className="text-sm text-muted">#{me.rankOnHit} on a hit if other scores stay the same.</p>}
+        </section>
+      )}
 
       {/* Settled / void result */}
       {status === "settled" && me?.pick && pickedStop && (
@@ -223,6 +278,7 @@ export function Today({ initial }: { initial: TodayData }) {
                   </div>
                   <div className="mt-1.5 text-sm text-muted tabular">
                     {stopPoints(selectedStop.multiplier)} × {preview.tier}x tier, <span data-testid="preview-steps">{stepText}</span>
+                    <div>Hit → {preview.tierOnHit}x next · Miss → 1x</div>
                   </div>
                 </div>
               )}
@@ -257,7 +313,7 @@ export function Today({ initial }: { initial: TodayData }) {
               <button
                 type="button"
                 onClick={submit}
-                disabled={!selected || busy !== null || (loaded && !card)}
+                disabled={!selectedStop || busy !== null || (loaded && !card)}
                 className="btn btn-solid min-w-[9rem] flex-1 px-5 text-lg whitespace-nowrap"
               >
                 {busy === "pick" ? "Saving…" : !me ? "Sign in to lock it in" : me.pick ? "Update pick" : "Lock it in"}
@@ -280,8 +336,8 @@ export function Today({ initial }: { initial: TodayData }) {
                 </p>
                 {status === "open" && (
                   <p className="mt-3 text-sm text-muted">
-                    If it hits: +{previewPick({ streakSteps }, pickedStop.multiplier).points.toLocaleString("en-US")} points
-                    {gameConfig.STOPS.find((s) => s.multiplier === pickedStop.multiplier)?.streakSteps ? " and 1 step" : ", no step"}. You can change it until the game starts.
+                    If it hits: +{saved!.points.toLocaleString("en-US")} points
+                    {savedSteps ? " and " + plural(savedSteps, "step") : ", no step"}. You can change it until the game starts.
                   </p>
                 )}
               </div>
@@ -299,15 +355,16 @@ export function Today({ initial }: { initial: TodayData }) {
                 {error}
               </p>
             )}
-            {status !== "open" ? (
+            {status !== "open" && status !== "void" ? (
               <div className={hasSummary ? "mt-6" : ""}>
                 <div className="mb-2 flex items-baseline justify-between gap-3">
                   <h2 className="eyebrow">How everyone picked</h2>
                   {card.totalPicks != null && <p className="eyebrow">{plural(card.totalPicks, "pick")}</p>}
                 </div>
+                {pickedStop?.share != null && <p className="mb-2 text-sm">{Math.round(pickedStop.share * 100)}% picked your line · {Math.round(card.stops.filter(stop => stop.line > pickedStop.line).reduce((sum, stop) => sum + (stop.share ?? 0), 0) * 100)}% went higher</p>}
                 <Slider stops={card.stops} value={me?.pick?.cardStopId ?? null} readOnly statLabel={card.statLabel} showShares />
               </div>
-            ) : me?.pick ? (
+            ) : status === "void" ? null : me?.pick ? (
               <div className="mt-5 flex gap-3">
                 <button type="button" onClick={() => setEditing(true)} disabled={busy !== null} className="btn btn-line flex-1">
                   Change pick
@@ -324,6 +381,12 @@ export function Today({ initial }: { initial: TodayData }) {
           </>
         )}
       </section>
+
+      {current?.games.length && chartStop && status !== "void" ? (
+        <GameLog key={card.id} games={current.games} label={card.statShort} line={chartStop.line}
+          threes={card.statType === "threes_made"} lines={available.map(stop => stop.line)}
+          onLine={choosing ? line => setSelected(available.find(stop => stop.line === line)!.id) : undefined} />
+      ) : null}
 
       {me && !me.profileComplete && (
         <p className="mt-6 text-center text-sm">

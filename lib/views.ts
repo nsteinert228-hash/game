@@ -18,6 +18,7 @@ export interface StopView {
 }
 
 export interface CardView {
+  configVersion: string;
   id: string;
   gameDay: string;
   sport: string;
@@ -53,6 +54,7 @@ export async function cardView(db: Db, card: CardWithStops, now: Date): Promise<
   const l = statLabel(card.statType);
   return {
     id: card.id,
+    configVersion: card.configVersion,
     gameDay: card.gameDay,
     sport: card.sport,
     league: card.league,
@@ -143,6 +145,7 @@ export function pickView(p: PickRow | null): PickView | null {
 }
 
 export interface MyCardState {
+  rankOnHit?: number;
   pick: PickView | null;
   /** The player chose to sit this card out. */
   satOut: boolean;

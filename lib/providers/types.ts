@@ -36,6 +36,8 @@ export interface Game {
 export interface GameStatus {
   gameId: string;
   status: GameStatusKind;
+  period?: number;
+  clock?: string;
   startsAt: string;
 }
 
@@ -92,7 +94,16 @@ export interface OddsProvider {
   listPlayersWithProps(gameId: string): Promise<PropPlayer[]>;
 }
 
+export interface PastGame {
+  date: string;
+  value: number;
+  minutes: number;
+  attempts: number | null;
+  home: boolean | null;
+}
+
 export interface StatsProvider {
+  getGameLog?(playerId: string, stat: StatType, before: string): Promise<PastGame[]>;
   readonly name: string;
   getSchedule(sport: Sport, gameDay: string): Promise<Game[]>;
   getRoster(gameId: string): Promise<Player[]>;

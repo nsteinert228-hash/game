@@ -1,0 +1,17 @@
+.game-log{--gl-tint:color-mix(in srgb,currentColor 8%,transparent);margin-top:16px;padding:14px 0 8px;border-top:1px solid var(--color-line);font-size:13px;font-variant-numeric:tabular-nums}
+.game-log button{font:inherit;cursor:pointer;color:inherit;background:none;border:0;padding:0}
+.gl-top,.gl-top>div{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:space-between}
+.gl-top button{border-radius:7px;font-size:11px;font-weight:700;padding:0 7px;min-height:34px;background:var(--gl-tint)}
+.gl-top button[aria-pressed=true],.gl-line button{background:var(--color-text);color:var(--color-ink)}
+.gl-plot{position:relative;margin:15px 46px 12px 0;display:flex;gap:1%;height:133px;background:repeating-linear-gradient(to top,var(--gl-tint) 0 1px,transparent 1px 25%)}
+.gl-plot>button{flex:1;display:flex;align-items:end;min-width:0}
+.gl-plot>button[aria-pressed=true]{background:var(--gl-tint)}
+.gl-plot span{width:100%;position:relative;background:color-mix(in srgb,currentColor 20%,transparent);border-radius:4px 4px 0 0;transition:background .16s}
+.gl-plot span.gl-hit{background:var(--color-accent)}
+.gl-plot b{position:absolute;left:50%;transform:translateX(-50%);font-size:11px;bottom:100%;line-height:17px;z-index:1;text-shadow:0 0 3px var(--color-ink)}
+.gl-plot:has(>button:nth-of-type(13)) b{font-size:9px}
+.gl-line{position:absolute;width:100%;border-top:1.5px dashed currentColor;pointer-events:none;transition:bottom .15s}
+.gl-line button{position:absolute;top:0;left:100%;transform:translateY(-50%);border-radius:6px;font-weight:700;font-size:11px;width:46px;height:32px;touch-action:none;pointer-events:auto;cursor:ns-resize}
+.gl-caption{font-weight:700}
+.gl-dates{font-size:11px;color:var(--color-muted);margin-top:3px}
+@media(prefers-reduced-motion:reduce){.gl-line,.gl-plot span{transition:none}}
