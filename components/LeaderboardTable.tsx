@@ -31,7 +31,7 @@ export function LeaderboardTable() {
 
   return (
     <div>
-      <div className="flex items-end justify-between gap-3 border-y border-line py-4">
+      <div className="court-board flex items-end justify-between gap-3 rounded-2xl p-4">
         <div>
           <div className="eyebrow">{data?.current === false ? "Final standings" : "Season in progress"}</div>
           <div className="mt-1 font-display text-2xl font-semibold tracking-[-0.02em]">{data ? seasonName(data.periodKey) : "…"}</div>
@@ -75,7 +75,7 @@ export function LeaderboardTable() {
               const mine = r.userId === data.me?.userId;
               const pinned = meOutside && i === data.rows.length;
               return (
-                <tr key={r.userId} className={`${pinned ? "border-t-2 border-text" : "border-t border-line"} ${mine ? "font-semibold" : ""}`}>
+                <tr key={r.userId} className={`${pinned ? "border-t-2 border-text" : "border-t border-line"} ${mine ? "bg-panel-2 font-semibold" : ""}`}>
                   <td className="py-3.5 text-muted tabular">{r.rank}</td>
                   <td className="max-w-0 truncate">
                     {mine && <span aria-hidden="true" className="mr-2 inline-block h-2 w-2 rounded-full bg-accent align-middle" />}

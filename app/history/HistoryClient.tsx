@@ -43,9 +43,9 @@ export function HistoryClient() {
     <div className="animate-rise mt-4">
       <h1 className="mb-5 font-display text-4xl font-semibold tracking-[-0.03em]">History</h1>
       {total === 0 && <p className="border-y border-line py-10 text-center text-muted">No picks yet.</p>}
-      <ol className="divide-y divide-line border-y border-line empty:hidden">
+      <ol className="grid gap-3 empty:hidden">
         {items.map((it) => (
-          <li key={it.pickId} className="py-4">
+          <li key={it.pickId} className="rounded-2xl bg-panel p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="eyebrow tabular">{it.gameDay}</div>

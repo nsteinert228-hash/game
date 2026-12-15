@@ -1,22 +1,18 @@
 @import "tailwindcss";
 @import "../components/game-log.css";
 
-/*
- * Ball Up Top: paper, ink and one ball.
- * Light by default (warm paper, near-black ink); follows the system into dark.
- * The only colour is the orange "ball", used for fills and large numerals.
- * `accent-strong` is the same hue at a contrast that is safe for small text.
- */
+@import "../components/courtside.css";
+
 @theme {
-  --color-ink: #f5f3ee;
-  --color-panel: #fdfcf9;
-  --color-panel-2: #e9e6dd;
-  --color-line: #d9d5ca;
-  --color-muted: #6b675d;
-  --color-text: #15140f;
-  --color-accent: #f0440e;
-  --color-accent-strong: #bf3508;
-  --color-accent-ink: #15140f;
+  --color-ink: #ffffff;
+  --color-panel: #f3f6fc;
+  --color-panel-2: #e7eef9;
+  --color-line: #dbe4f1;
+  --color-muted: #526687;
+  --color-text: #102445;
+  --color-accent: #1758cd;
+  --color-accent-strong: #1349a8;
+  --color-accent-ink: #102445;
   --color-hit: #0c7a43;
   --color-miss: #c62828;
   --color-warn: #8a5a00;
@@ -32,15 +28,15 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-ink: #0d0d0c;
-    --color-panel: #151513;
-    --color-panel-2: #22211e;
-    --color-line: #2e2d29;
-    --color-muted: #a09c90;
-    --color-text: #f3f1ea;
-    --color-accent: #ff5a1f;
-    --color-accent-strong: #ff6a33;
-    --color-accent-ink: #0d0d0c;
+    --color-ink: #0b1425;
+    --color-panel: #142441;
+    --color-panel-2: #203352;
+    --color-line: #304765;
+    --color-muted: #acc0dc;
+    --color-text: #f0f6ff;
+    --color-accent: #81b4ff;
+    --color-accent-strong: #a9cfff;
+    --color-accent-ink: #0b1425;
     --color-hit: #3ddc84;
     --color-miss: #ff6b6b;
     --color-warn: #f5b83d;
@@ -99,7 +95,7 @@ body {
     justify-content: center;
     gap: 0.5rem;
     min-height: 3.25rem;
-    border-radius: 9999px;
+    border-radius: 15px;
     padding: 0 1.5rem;
     font-weight: 600;
     transition:
@@ -115,8 +111,9 @@ body {
     opacity: 0.45;
   }
   .btn-solid {
-    background: var(--color-text);
-    color: var(--color-ink);
+    background: #ffc72c;
+    color: #102445;
+    font-weight: 700;
   }
   .btn-line {
     border: 1px solid var(--color-line);

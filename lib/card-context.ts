@@ -4,6 +4,7 @@ import type { PastGame, StatsProvider } from "@/lib/providers/types";
 export interface CardContext {
   cardId: string;
   games: PastGame[];
+  portrait?: import("./teams").Portrait | null;
   live: { value: number; period?: number; clock?: string; final: boolean; checkedAt: string } | null;
 }
 

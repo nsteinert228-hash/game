@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "One player. One line. One pick a day.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f5f3ee",
-    theme_color: "#f5f3ee",
+    background_color: "#ffffff",
+    theme_color: "#ffffff",
     icons: [
       { src: "/icon", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/apple-icon", sizes: "180x180", type: "image/png" },

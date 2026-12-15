@@ -44,12 +44,13 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   await expect(page.getByTestId("tier")).toHaveText("1x");
   await expect(page.getByTestId("season-points")).toHaveText("0");
   await expect(page.getByTestId("steps")).toHaveText("0 of 3 steps to 2x");
+  await expect(page.getByText("4/6 over 27.5")).toBeVisible();
   // The 50 stop scores but gives no step; harder picks can advance multiple steps.
-  await page.getByRole("radio", { name: /worth 50$/ }).check({ force: true });
+  await page.getByRole("radio", { name: /worth 50$/ }).check();
   await expect(page.getByTestId("preview-steps")).toHaveText("No step");
-  await page.getByRole("radio", { name: /worth 500$/ }).check({ force: true });
+  await page.getByRole("radio", { name: /worth 500$/ }).check();
   await expect(page.getByTestId("preview-steps")).toHaveText("+3 steps");
-  await page.getByRole("radio", { name: /Over 32\.5 points, worth 200$/ }).check({ force: true });
+  await page.getByRole("radio", { name: /Over 32\.5 points, worth 200$/ }).check();
   await expect(page.getByTestId("preview-points")).toHaveText("+200");
   await expect(page.getByTestId("preview-steps")).toHaveText("+2 steps");
   await expect(page.getByText("3/6 over 32.5")).toBeVisible();
@@ -103,7 +104,7 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   await page.reload();
   await expect(page.getByText("Sitting this one out")).toBeVisible();
   await page.getByRole("button", { name: "Make a pick" }).click();
-  await page.getByRole("radio", { name: /Over 32\.5 points, worth 200$/ }).check({ force: true });
+  await page.getByRole("radio", { name: /Over 32\.5 points, worth 200$/ }).check();
   await page.getByRole("button", { name: "Lock it in" }).click();
   await expect(page.getByText("Your pick is in")).toBeVisible();
   const elapsed = (Date.now() - started) / 1000;

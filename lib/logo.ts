@@ -18,6 +18,6 @@ export const LOGO = {
   word: { viewBox: "0 -8.1 605.2 127.9", width: 605.2, height: 127.9 },
 } as const;
 
-export const LOGO_INK = "#15140f";
-export const LOGO_PAPER = "#f5f3ee";
-export const LOGO_BALL = "#f0440e";
+export const LOGO_INK = "#102445";
+export const LOGO_PAPER = "#ffffff";
+export const LOGO_BALL = "#ffc72c";

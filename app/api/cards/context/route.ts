@@ -1,3 +1,4 @@
+import { getPortrait } from "@/lib/portrait";
 import { unstable_cache } from "next/cache";
 import { json, route } from "@/lib/api";
 import { prisma } from "@/lib/db";
@@ -19,11 +20,12 @@ export const GET = route(async () => {
   if (!card || card.sport !== "nba" || !card.externalPlayerId || card.status === "void") return json(null);
   const { externalGameId, externalPlayerId, gameDay } = card;
   const stat = card.statType as StatType;
-  const [games, reading] = await Promise.all([
+  const [games, reading, portrait] = await Promise.all([
     history(externalPlayerId, stat, gameDay).catch(() => []),
     externalGameId && card.status === "locked" && now >= card.startsAt
       ? live(externalGameId, externalPlayerId, stat).catch(() => null) : null,
+    getPortrait(card.playerTeam, card.playerName).catch(() => null),
   ]);
-  return json({ cardId: card.id, games, live: reading } satisfies CardContext,
+  return json({ cardId: card.id, games, portrait, live: reading } satisfies CardContext,
     { headers: { "cache-control": "no-store" } });
 });

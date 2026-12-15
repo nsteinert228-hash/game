@@ -29,8 +29,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f3ee" },
-    { media: "(prefers-color-scheme: dark)", color: "#0d0d0c" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1425" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -45,7 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-full focus:bg-text focus:px-4 focus:py-2 focus:text-ink">
             Skip to content
           </a>
-          <div className="mx-auto flex min-h-dvh max-w-xl flex-col">
+          <div className="court-shell mx-auto flex min-h-dvh max-w-xl flex-col">
             <header className="flex items-center justify-between px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-2.5">
               <Wordmark />
               <a href="/rules" className="text-sm text-muted underline-offset-4 hover:text-text hover:underline">

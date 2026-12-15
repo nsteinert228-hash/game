@@ -45,81 +45,44 @@ export function Slider({ stops, value, onChange, disabledIds = [], readOnly, sta
     if (best >= 0 && stops[best].id !== value) onChange(stops[best].id);
   }
 
+  if (readOnly && showShares) {
+    return <div className="court-crowd" aria-label="Community distribution">
+      {stops.map(s => <div key={s.id} data-active={s.id === value}>
+        <strong>{s.share == null ? "–" : Math.round(100*s.share)+"%"}</strong>
+        <span style={{height: Math.max(2, (s.share ?? 0)*76)}}/>
+        <b>{Math.floor(s.line)+1}+</b>
+        <small>{stopPoints(s.multiplier)} pts</small>
+      </div>)}
+    </div>;
+  }
   return (
-    <fieldset className="select-none" disabled={readOnly}>
+    <fieldset className="court-slider select-none" disabled={readOnly}>
       <legend className="sr-only">Choose your line</legend>
-      <div
-        ref={trackRef}
-        className={`relative mx-4 h-11 touch-none ${readOnly ? "" : "cursor-pointer"}`}
-        onPointerDown={(e) => {
-          if (readOnly) return;
+      <div className="court-track" style={{marginInline: 50/stops.length + "%"}} ref={trackRef}
+        onPointerDown={e => {
           dragging.current = true;
-          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+          e.currentTarget.setPointerCapture(e.pointerId);
           pickAt(e.clientX);
         }}
-        onPointerMove={(e) => dragging.current && pickAt(e.clientX)}
-        onPointerUp={() => (dragging.current = false)}
-        onPointerCancel={() => (dragging.current = false)}
-      >
-        <div aria-hidden="true" className="absolute top-1/2 h-px w-full -translate-y-1/2 bg-line" />
-        <div
-          aria-hidden="true"
-          className="absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-text transition-[width] duration-200 ease-out"
-          style={{ width: `${idx >= 0 ? pct(idx) : 0}%` }}
-        />
-        {stops.map((s, i) => {
-          const disabled = disabledIds.includes(s.id);
-          const checked = s.id === value;
-          const passed = idx >= 0 && i < idx;
-          return (
-            <label
-              key={s.id}
-              className="absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
-              style={{ left: `${pct(i)}%` }}
-            >
-              <input
-                type="radio"
-                name={name}
-                value={s.id}
-                checked={checked}
-                disabled={disabled || readOnly}
-                onChange={() => onChange?.(s.id)}
-                className="peer sr-only"
-                aria-label={`Over ${s.line} ${statLabel}, worth ${stopPoints(s.multiplier)}${disabled ? " (not available today)" : ""}`}
-              />
-              <span
-                aria-hidden="true"
-                className={`block rounded-full transition-all duration-200 ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-text peer-focus-visible:ring-offset-4 peer-focus-visible:ring-offset-ink ${
-                  checked
-                    ? "h-8 w-8 bg-accent shadow-[0_8px_18px_-8px_var(--color-accent)]"
-                    : disabled
-                      ? "h-2.5 w-2.5 border border-line bg-ink"
-                      : s.hit === true
-                        ? "h-3 w-3 bg-hit"
-                        : s.hit === false
-                          ? "h-3 w-3 border border-miss bg-ink"
-                          : passed
-                            ? "h-3 w-3 bg-text"
-                            : "h-3 w-3 border border-muted bg-ink"
-                }`}
-              />
-            </label>
-          );
-        })}
+        onPointerMove={e => dragging.current && pickAt(e.clientX)}
+        onLostPointerCapture={()=>dragging.current=false}
+        onPointerUp={()=>dragging.current=false}
+        onPointerCancel={()=>dragging.current=false}>
+        <div className="court-rail" aria-hidden="true">
+          <div style={{width: pct(Math.max(0,idx))+"%"}}/>
+          {idx >= 0 && <span className="court-ball" style={{left:pct(idx)+"%"}}/>}
+        </div>
       </div>
-
-      <div className={`relative mx-4 ${showShares ? "h-14" : "h-9"}`} aria-hidden="true">
-        {stops.map((s, i) => {
+      <div className="court-stops">
+        {stops.map(s => {
           const disabled = disabledIds.includes(s.id);
-          return (
-            <div key={s.id} className="absolute -translate-x-1/2 text-center" style={{ left: `${pct(i)}%` }}>
-              <div className={`text-sm tabular ${s.id === value ? "font-bold text-text" : disabled ? "text-muted/50 line-through" : "font-medium text-text"}`}>
-                {stopPoints(s.multiplier)}
-              </div>
-              <div className="text-[11px] text-muted tabular">&gt;{s.line}</div>
-              {showShares && s.share != null && <div className="text-[11px] font-semibold tabular">{Math.round(s.share * 100)}%</div>}
-            </div>
-          );
+          return <label key={s.id}>
+            <input type="radio" name={name} value={s.id} checked={s.id === value}
+              disabled={disabled || readOnly} onChange={()=>onChange?.(s.id)}
+              aria-label={`Over ${s.line} ${statLabel}, worth ${stopPoints(s.multiplier)}${disabled ? " (not available today)" : ""}`} />
+            <b>{stopPoints(s.multiplier)}</b>
+            <span>{Math.floor(s.line)+1}+</span>
+          </label>;
         })}
       </div>
     </fieldset>

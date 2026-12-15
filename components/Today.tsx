@@ -6,9 +6,10 @@ import { gameConfig, rulesForCard, stopPoints } from "@/config/game";
 import { previewPick } from "@/lib/scoring";
 import type { CardView, MyCardState } from "@/lib/views";
 import { Slider } from "./Slider";
-import { formatCountdown, LocalTime, useNow } from "./Countdown";
+import { PlayerPoster } from "./PlayerPoster";
+import { useNow } from "./Countdown";
 import { ShareButton } from "./ShareButton";
-import { SeasonStatus, emptyStreak } from "./SeasonStatus";
+import { SeasonStatus, emptyStreak, stepsInTier, seasonMonth } from "./SeasonStatus";
 
 interface TodayData {
   gameDay: string;
@@ -17,7 +18,6 @@ interface TodayData {
 }
 
 const PENDING_KEY = "but:pending-pick";
-const SPORT_LABEL: Record<string, string> = { nba: "NBA", nfl: "NFL", nhl: "NHL", mlb: "MLB", soccer: "Soccer" };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -34,6 +34,7 @@ export function Today({ initial }: { initial: TodayData }) {
   const me = data.me;
 
   const [context, setContext] = useState<CardContext | null>(null);
+  const [contextDone, setContextDone] = useState<string>();
   const current = context?.cardId === card?.id ? context : null;
   const latest = useRef(0);
   const refresh = useCallback(async () => {
@@ -89,6 +90,7 @@ export function Today({ initial }: { initial: TodayData }) {
         const res = await fetch("/api/cards/context", { signal: controller.signal, cache: "no-store" });
         if (res.ok) setContext(await res.json());
       } catch { /* Supplementary data is optional. */ }
+      finally { if (!controller.signal.aborted) setContextDone(card.id); }
     };
     void poll();
     const timer = status === "locked" ? setInterval(poll, 30000) : undefined;
@@ -157,7 +159,7 @@ export function Today({ initial }: { initial: TodayData }) {
 
   const choosing = status === "open" && ((!me?.pick && !me?.satOut) || editing);
   // After the pick is made: either "your pick" or "you sat out" heads the section.
-  const showPick = Boolean(me?.pick && pickedStop && status !== "settled");
+  const showPick = Boolean(me?.pick && pickedStop && (status === "open" || status === "locked"));
   const showSatOut = Boolean(me && !me.pick && status !== "void");
   const hasSummary = showPick || showSatOut;
   const tierNow = streak.tier;
@@ -173,37 +175,25 @@ export function Today({ initial }: { initial: TodayData }) {
   // What a hit at the selected stop does to the steps.
   const stepsGained = preview ? preview.streakStepsOnHit - streakSteps : 0;
   const stepText = stepsGained === 0 ? "No step" : `+${plural(stepsGained, "step")}`;
-  // The player's team first: "vs" at home, "@" on the road.
-  const matchup = card.playerTeam === card.homeTeam ? `${card.homeTeam} vs ${card.awayTeam}` : `${card.awayTeam} @ ${card.homeTeam}`;
-
+  const chart = current?.games.length && chartStop && status !== "void" ? (
+        <GameLog key={card.id} games={current.games} label={card.statShort} line={chartStop.line}
+          threes={card.statType === "threes_made"} lines={available.map(stop => stop.line)}
+          onLine={choosing ? line => setSelected(available.find(stop => stop.line === line)!.id) : undefined} />
+      ) : null;
+  const loadingChart = card.sport === "nba" && contextDone !== card.id && status === "open";
+  const filled = stepsInTier(streak);
   return (
-    <div>
-      <SeasonStatus streak={streak} className="animate-rise" />
-
-      {/* The card */}
-      <section className="animate-rise pt-4 [animation-delay:60ms]" aria-labelledby="card-heading">
-        <div className="flex items-baseline justify-between gap-4">
-          <p className="eyebrow flex flex-wrap gap-x-3">
-            <span>{SPORT_LABEL[card.sport] ?? card.sport}</span>
-            {card.league && card.league !== SPORT_LABEL[card.sport] && <span>{card.league}</span>}
-            <LocalTime iso={card.startsAt} />
-          </p>
-          <p className={`eyebrow shrink-0 text-right ${status === "open" ? "text-text" : ""}`} aria-live="off">
-            {status === "open" ? `Locks in ${formatCountdown(lockMs)}` : status === "locked" ? "Locked" : status === "settled" ? "Final" : "Void"}
-          </p>
-        </div>
-        <h1 id="card-heading" className="mt-2.5 font-display text-[2.5rem] leading-[1] font-semibold tracking-[-0.035em]">
-          {card.playerName}
-        </h1>
-        <p className="mt-2 flex flex-wrap gap-x-2.5 text-muted">
-          <span className="font-medium text-text">{cap(card.statLabel)}</span>
-          <span>{matchup}</span>
-        </p>
-        {!current?.games.length && card.contextLine && <p className="mt-0.5 text-sm text-muted">{card.contextLine}</p>}
+    <div className="court">
+      <section aria-label="Your season" className="court-season">
+        <span><b data-testid="tier">{tierNow}x</b> <span data-testid="steps">{streak.stepsToNextTier == null ?
+          "Top tier" : `${filled} of ${rules.STEPS_PER_TIER} steps to ${tierNow+1}x`}</span></span>
+        <a href="/leaderboard">{seasonMonth(streak.season)} · <strong data-testid="season-points">{streak.totalPoints.toLocaleString("en-US")}</strong> pts</a>
       </section>
+      <PlayerPoster key={card.id} card={card} portrait={current?.portrait} status={status!} lockMs={lockMs}/>
+      {!chart && !loadingChart && card.contextLine && <p className="mt-2 text-center text-sm text-muted">{card.contextLine}</p>}
 
       {status === "locked" && card.sport === "nba" && (
-        <section className="mt-4 rounded-2xl bg-panel p-4" aria-live="polite">
+        <section className="court-live mt-4 rounded-2xl bg-panel p-4" aria-live="polite">
           {recent ? <>
             <p className="eyebrow">{recent.final ? "Final · pending confirmation" : ["Live", recent.period ? (recent.period > 4 ? "OT" + (recent.period - 4) : "Q" + recent.period) : "", recent.clock].filter(Boolean).join(" · ")}</p>
             <p className="my-2 text-2xl font-semibold">{recent.value}{target != null && " / " + target} {card.statLabel}</p>
@@ -259,38 +249,36 @@ export function Today({ initial }: { initial: TodayData }) {
         </section>
       )}
 
-      {/* The pick */}
-      <section className="animate-rise mt-4 border-t border-line pt-4 [animation-delay:120ms]">
+      <section className={choosing ? "court-choice" : "court-receipt"}>
         {choosing ? (
           <>
-            <div className="mb-1 flex items-end justify-between gap-3" aria-live="polite">
+            <div className="court-numbers" aria-live="polite">
               <div>
-                <div className="eyebrow">Over</div>
-                <div className="mt-1 font-display text-[3.25rem] leading-[0.9] font-semibold tracking-[-0.04em] tabular">{selectedStop ? selectedStop.line : "–"}</div>
-                <div className="mt-1.5 text-sm text-muted">{card.statLabel}</div>
+                <div className="eyebrow">{card.statLabel} needed</div>
+                <strong>{selectedStop ? Math.floor(selectedStop.line)+1+"+" : "–"}</strong>
               </div>
-              {preview && selectedStop && (
-                <div className="text-right">
-                  <div className="eyebrow">If it hits</div>
-                  <div className="mt-1 font-display text-[3.25rem] leading-[0.9] font-semibold tracking-[-0.04em] tabular" data-testid="preview-points">
-                    <span className="text-accent">+</span>
-                    {preview.points.toLocaleString("en-US")}
-                  </div>
-                  <div className="mt-1.5 text-sm text-muted tabular">
-                    {stopPoints(selectedStop.multiplier)} × {preview.tier}x tier, <span data-testid="preview-steps">{stepText}</span>
-                    <div>Hit → {preview.tierOnHit}x next · Miss → 1x</div>
-                  </div>
-                </div>
-              )}
+              <div>
+                <div className="eyebrow">Reward at {tierNow}×</div>
+                <strong data-testid="preview-points">{preview ? "+"+preview.points.toLocaleString("en-US") : "–"}</strong>
+              </div>
             </div>
-            <Slider stops={card.stops} value={selected} onChange={setSelected} disabledIds={disabledIds} statLabel={card.statLabel} />
+            {loadingChart ? <div className="court-loading" role="status">Loading recent games…</div> : chart}
+            <Slider stops={card.stops} value={selectedStop?.id ?? null} onChange={setSelected} disabledIds={disabledIds} statLabel={card.statLabel} />
+            {preview && <div className="court-summary">
+              <div className="court-steps" aria-hidden="true">
+                {Array.from({length: rules.STEPS_PER_TIER}, (_,k) =>
+                  <span key={k} className={k < filled ? "earned" : k < filled + stepsGained ? "possible" : ""}/>)}
+              </div>
+              <strong><span data-testid="preview-steps">{stepText}</span> · {preview.tierOnHit}× next</strong>
+              <span>Miss → 1×</span>
+            </div>}
             {me?.eligibility.safeStopDisabled && <p className="mt-1 text-sm text-warn">{me.eligibility.reason}</p>}
             {error && (
               <p role="alert" className="mt-3 rounded-xl bg-miss/10 px-3 py-2 text-sm text-miss">
                 {error}
               </p>
             )}
-            <div className="mt-3 flex flex-wrap-reverse gap-3">
+            <div className="court-actions">
               {editing ? (
                 <button
                   type="button"
@@ -314,12 +302,13 @@ export function Today({ initial }: { initial: TodayData }) {
                 type="button"
                 onClick={submit}
                 disabled={!selectedStop || busy !== null || (loaded && !card)}
-                className="btn btn-solid min-w-[9rem] flex-1 px-5 text-lg whitespace-nowrap"
+                className="btn btn-solid court-submit"
               >
                 {busy === "pick" ? "Saving…" : !me ? "Sign in to lock it in" : me.pick ? "Update pick" : "Lock it in"}
+                {preview && <span aria-hidden="true">+{preview.points.toLocaleString("en-US")} pts →</span>}
               </button>
             </div>
-            <p className="mt-3 text-center text-xs text-muted">
+            <p className="mt-2 text-center text-xs text-muted">
               A miss scores 0{streakSteps > 0 ? " and takes your steps back to 0" : ""}.{canPlay && !editing ? " Sitting out changes nothing." : ""}
             </p>
           </>
@@ -382,11 +371,7 @@ export function Today({ initial }: { initial: TodayData }) {
         )}
       </section>
 
-      {current?.games.length && chartStop && status !== "void" ? (
-        <GameLog key={card.id} games={current.games} label={card.statShort} line={chartStop.line}
-          threes={card.statType === "threes_made"} lines={available.map(stop => stop.line)}
-          onLine={choosing ? line => setSelected(available.find(stop => stop.line === line)!.id) : undefined} />
-      ) : null}
+      {!choosing && chart}
 
       {me && !me.profileComplete && (
         <p className="mt-6 text-center text-sm">

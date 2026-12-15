@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { PastGame } from "@/lib/providers/types";
 
 type Props = {
@@ -14,6 +14,7 @@ type Props = {
 const average = (values: number[]) => (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1);
 
 export function GameLog({ games, line, label, lines, onLine, threes }: Props) {
+  const startY = useRef<number | null>(null);
   const [range, setRange] = useState("L10");
   const [date, setDate] = useState("");
   if (!games.length) return null;
@@ -46,11 +47,14 @@ export function GameLog({ games, line, label, lines, onLine, threes }: Props) {
         </button>)}
         <div className="gl-line" style={{ bottom: 100*line/ceiling+"%" }}>
           {onLine && <button type="button" aria-label="Drag threshold or tap for next line"
-            onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerDown={e => { startY.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }}
             onPointerMove={e => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e.clientY, e.currentTarget.parentElement!.parentElement!);
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              if (startY.current != null && Math.abs(e.clientY-startY.current) < 3) return;
+              startY.current = null;
+              drag(e.clientY, e.currentTarget.parentElement!.parentElement!);
             }}
-            onClick={e => { if (!e.detail) onLine(lines[(lines.indexOf(line)+1)%lines.length]); }}
+            onClick={e => { if (!e.detail || startY.current != null) onLine(lines[(lines.indexOf(line)+1)%lines.length]); }}
             onKeyDown={e => {
               if (!["ArrowDown","ArrowUp"].includes(e.key)) return;
               e.preventDefault();
