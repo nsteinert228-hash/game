@@ -111,7 +111,7 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   await expect(page.getByRole("status")).toHaveText("Settled");
   await shot(page, "05-admin-card");
   await page.goto("/admin");
-  await expect(page.getByText(/Pipeline ·/)).toBeVisible();
+  await expect(page.getByText(/Pipeline for/)).toBeVisible();
   await shot(page, "06-admin-pipeline");
 
   // The player sees the hit and the points.
@@ -137,6 +137,11 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   await expect(page.getByText("Hit rate by points")).toBeVisible();
   await expect(page.getByTestId("season-points")).toHaveText("200");
   await shot(page, "09-profile");
+  // A player who signed up with an email link can create a password here.
+  await page.getByLabel("Password", { exact: true }).fill("tide-pool-42");
+  await page.getByRole("button", { name: "Create password" }).click();
+  await expect(page.getByText(/Password created/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change password" })).toBeVisible();
   await page.goto("/rules");
   await expect(page.getByRole("heading", { name: "How it works" })).toBeVisible();
   await shot(page, "09b-rules");
@@ -146,6 +151,114 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   await page.getByRole("link", { name: "Share" }).click();
   await expect(page.getByText("Hit", { exact: true })).toBeVisible();
   await shot(page, "10-share");
+});
+
+/** Open the newest sign-in link emailed to this address. */
+async function openEmailLink(page: import("@playwright/test").Page, request: import("@playwright/test").APIRequestContext, email: string) {
+  await expect(page).toHaveURL(/check-email/);
+  const outbox = await (await request.get("/api/dev/outbox")).json();
+  const msg = [...outbox.messages].reverse().find((m: { to: string }) => m.to === email);
+  expect(msg, "sign-in email").toBeTruthy();
+  await page.goto(/(https?:\/\/\S+\/api\/auth\/callback\/nodemailer\S+)/.exec(msg.text)![1]);
+}
+
+async function signOut(page: import("@playwright/test").Page) {
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: /Theo Marsh/ })).toBeVisible();
+  // Signed out: the profile now asks for a sign-in.
+  await page.goto("/profile");
+  await expect(page).toHaveURL(/\/signin/);
+}
+
+async function passwordSignIn(page: import("@playwright/test").Page, email: string, password: string) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+test("create a password, sign in with it, change it, and reset a forgotten one", async ({ page, request }) => {
+  const email = `pw-${Date.now()}@example.com`;
+  const displayName = `pw_${Date.now() % 1_000_000}`;
+
+  // The first sign-in is by email link. A new browser gets the link form.
+  await page.goto("/signin");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await shot(page, "11-signin-link");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await openEmailLink(page, request, email);
+
+  // The welcome step offers an optional password.
+  await expect(page).toHaveURL(/\/welcome/);
+  await page.getByLabel("Display name").fill(displayName);
+  await page.getByLabel("Date of birth").fill("1990-05-01");
+  await page.getByLabel("State or country").selectOption("NY");
+  await page.getByLabel("Password (optional)").fill("password123");
+  await page.getByLabel(/18 or older/).check();
+  await shot(page, "12-welcome-password");
+  await page.getByRole("button", { name: "Start playing" }).click();
+  await expect(page.locator('p[role="alert"]')).toHaveText(/too easy to guess/);
+  await page.getByLabel("Password (optional)").fill("tide-pool-42");
+  await page.getByRole("button", { name: "Start playing" }).click();
+  await expect(page.getByRole("heading", { name: /Theo Marsh/ })).toBeVisible();
+
+  // The browser is told who is signed in and nothing more: no session token, no private fields.
+  const session = await (await page.request.get("/api/auth/session")).json();
+  expect(Object.keys(session).sort()).toEqual(["expires", "user"]);
+  expect(Object.keys(session.user).sort()).toEqual(["email", "id", "image", "name"]);
+  expect(session.user.email).toBe(email);
+
+  // Sign out. The sign-in page now opens on the password form.
+  await signOut(page);
+  await page.goto("/signin?callbackUrl=%2Fhistory");
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  await shot(page, "13-signin-password");
+  await passwordSignIn(page, email, "tide-pool-43");
+  await expect(page.locator('p[role="alert"]')).toHaveText("Wrong email or password.");
+  await expect(page.getByLabel("Email")).toHaveValue(email);
+  await passwordSignIn(page, email, "tide-pool-42");
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+
+  // Changing the password needs the current one.
+  await page.goto("/profile");
+  await expect(page.getByRole("heading", { name: displayName })).toBeVisible();
+  await page.getByLabel("Current password").fill("not-the-password");
+  await page.getByLabel("New password").fill("river-stone-77");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.locator('p[role="alert"]')).toHaveText("Your current password is wrong.");
+  await page.getByLabel("Current password").fill("tide-pool-42");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText(/Password changed/)).toBeVisible();
+  await shot(page, "14-profile-password");
+
+  // The old password no longer works; the new one does.
+  await signOut(page);
+  await page.goto("/signin");
+  await passwordSignIn(page, email, "tide-pool-42");
+  await expect(page.locator('p[role="alert"]')).toHaveText("Wrong email or password.");
+  await passwordSignIn(page, email, "river-stone-77");
+  await expect(page.getByRole("heading", { name: /Theo Marsh/ })).toBeVisible();
+
+  // Forgot password: an email link signs in and lets a new password be set without the old one.
+  await signOut(page);
+  await page.goto("/signin");
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(page.getByRole("heading", { name: "New password" })).toBeVisible();
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await openEmailLink(page, request, email);
+  await expect(page).toHaveURL(/\/profile#password$/);
+  await expect(page.getByLabel("New password")).toBeVisible();
+  await expect(page.getByLabel("Current password")).toHaveCount(0);
+  await page.getByLabel("New password").fill("harbor-light-9");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText(/Password changed/)).toBeVisible();
+  await signOut(page);
+  await page.goto("/signin");
+  await passwordSignIn(page, email, "harbor-light-9");
+  await expect(page.getByRole("heading", { name: /Theo Marsh/ })).toBeVisible();
 });
 
 test("a signed-out visitor cannot reach the admin console", async ({ page }) => {

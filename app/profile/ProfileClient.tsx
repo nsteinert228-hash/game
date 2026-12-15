@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
 import { regionName } from "@/lib/regions";
 import { SeasonStatus, type SeasonStreak } from "@/components/SeasonStatus";
+import { PasswordField } from "@/components/PasswordField";
 
 interface Me {
   user: { displayName: string | null; email: string; region: string | null; notificationPrefs: { reminderEmail: boolean; resultEmail: boolean } };
+  password: { set: boolean; needsCurrent: boolean };
   streak: SeasonStreak & { currentHitStreak: number; bestStreakSteps: number };
   hitRateByStop: { multiplier: number; picks: number; hits: number; rate: number | null }[];
 }
@@ -15,14 +17,39 @@ export function ProfileClient({ isAdmin }: { isAdmin: boolean }) {
   const [me, setMe] = useState<Me | null>(null);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [pw, setPw] = useState({ current: "", next: "" });
+  const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pwBusy, setPwBusy] = useState(false);
 
   useEffect(() => {
     fetch("/api/me").then(async (r) => {
       const j = await r.json();
       setMe(j);
       setName(j.user.displayName ?? "");
+      // Arriving from "Forgot password?": go straight to the password form.
+      if (window.location.hash === "#password") requestAnimationFrame(() => document.getElementById("password")?.scrollIntoView());
     });
   }, []);
+
+  async function savePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!me) return;
+    setPwMsg(null);
+    setPwBusy(true);
+    const created = !me.password.set;
+    const r = await fetch("/api/me/password", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: pw.next, ...(me.password.needsCurrent ? { currentPassword: pw.current } : {}) }),
+    });
+    const j = await r.json().catch(() => null);
+    setPwBusy(false);
+    if (!r.ok) return setPwMsg({ ok: false, text: j?.error?.message ?? "Could not save your password" });
+    setPw({ current: "", next: "" });
+    setPwMsg({ ok: true, text: created ? "Password created. Use it with your email next time you sign in." : "Password changed. Your other devices were signed out." });
+    const fresh = await fetch("/api/me").then((res) => res.json()).catch(() => null);
+    setMe({ ...me, password: fresh?.password ?? { set: true, needsCurrent: true } });
+  }
 
   async function patch(body: unknown, okMsg: string) {
     setMsg(null);
@@ -86,8 +113,44 @@ export function ProfileClient({ isAdmin }: { isAdmin: boolean }) {
           <button className="btn btn-line">Save</button>
         </form>
         <p className="text-xs text-muted">
-          {me.user.email} · {regionName(me.user.region)} (private)
+          Only you see these: {me.user.email}, {regionName(me.user.region)}.
         </p>
+      </section>
+      <section id="password" className="scroll-mt-20 space-y-3">
+        <h2 className="eyebrow">Password</h2>
+        <p className="text-sm text-muted">
+          {me.password.set
+            ? me.password.needsCurrent
+              ? "You can sign in with your email and password."
+              : "You just signed in with an email link, so you can set a new password without the old one."
+            : "Create a password to sign in without an email link."}
+        </p>
+        <form className="space-y-3" onSubmit={savePassword}>
+          {/* Lets a password manager save the password under the right account. */}
+          <input type="email" name="username" autoComplete="username" value={me.user.email} readOnly hidden />
+          {me.password.needsCurrent && (
+            <PasswordField label="Current password" name="current-password" autoComplete="current-password" value={pw.current} onChange={(current) => setPw({ ...pw, current })} />
+          )}
+          <PasswordField
+            label={me.password.set ? "New password" : "Password"}
+            name="new-password"
+            autoComplete="new-password"
+            value={pw.next}
+            onChange={(next) => setPw({ ...pw, next })}
+            help="At least 8 characters."
+          />
+          <button className="btn btn-line w-full" disabled={pwBusy || !pw.next || (me.password.needsCurrent && !pw.current)}>
+            {pwBusy ? "Saving…" : me.password.set ? "Change password" : "Create password"}
+          </button>
+        </form>
+        {pwMsg && (
+          <p role={pwMsg.ok ? "status" : "alert"} className={`text-sm ${pwMsg.ok ? "text-muted" : "text-miss"}`}>
+            {pwMsg.text}
+          </p>
+        )}
+        {me.password.needsCurrent && (
+          <p className="text-xs text-muted">Forgot it? Sign out, choose &ldquo;Forgot password?&rdquo; on the sign-in page, and set a new one here.</p>
+        )}
       </section>
       <section className="space-y-2">
         <h2 className="eyebrow">Email</h2>

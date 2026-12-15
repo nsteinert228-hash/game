@@ -38,7 +38,15 @@ export default async function Image({ params }: { params: Promise<{ pickId: stri
         )}
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", borderTop: `2px solid ${INK}`, paddingTop: 28 }}>
           <div style={{ fontSize: 96, fontWeight: 900, letterSpacing: -4, lineHeight: 1, color: resultColor }}>{result}</div>
-          <div style={{ fontSize: 30, color: MUTED }}>{s ? `${s.displayName} · streak tier ${s.tier}x${s.points ? ` · +${s.points} pts` : ""}` : "balluptop.run"}</div>
+          {s ? (
+            <div style={{ display: "flex", fontSize: 30, color: MUTED }}>
+              <div>{s.displayName}</div>
+              <div style={{ marginLeft: 32 }}>{`streak tier ${s.tier}x`}</div>
+              {s.points ? <div style={{ marginLeft: 32 }}>{`+${s.points} pts`}</div> : null}
+            </div>
+          ) : (
+            <div style={{ fontSize: 30, color: MUTED }}>balluptop.run</div>
+          )}
         </div>
       </div>
     ),

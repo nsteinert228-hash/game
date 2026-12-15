@@ -22,8 +22,9 @@ export default async function SharePage({ params }: Params) {
   return (
     <div className="animate-rise mt-6 space-y-3">
       <article className="rounded-3xl border border-line bg-panel p-7">
-        <div className="eyebrow">
-          {s.displayName} · {s.gameDay}
+        <div className="eyebrow flex justify-between gap-4">
+          <span className="truncate">{s.displayName}</span>
+          <span className="shrink-0 tabular">{s.gameDay}</span>
         </div>
         <div className="mt-4 font-display text-4xl leading-none font-semibold tracking-[-0.035em]">{s.playerName}</div>
         <div className="mt-2 text-sm text-muted">{s.matchup}</div>
@@ -38,10 +39,10 @@ export default async function SharePage({ params }: Params) {
           </div>
         </div>
         <div className={`mt-6 font-display text-6xl leading-none font-semibold tracking-[-0.04em] ${color}`}>{RESULT[s.result]}</div>
-        <div className="mt-3 text-sm text-muted">
-          {s.finalStatValue != null && <>Final {s.finalStatValue} · </>}
-          {s.points != null && s.points > 0 && <>+{s.points.toLocaleString("en-US")} points · </>}
-          Streak tier {s.tier}x
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+          {s.finalStatValue != null && <span>Final {s.finalStatValue}</span>}
+          {s.points != null && s.points > 0 && <span>+{s.points.toLocaleString("en-US")} points</span>}
+          <span>Streak tier {s.tier}x</span>
         </div>
       </article>
       <ShareButton url={appUrl(`/share/${s.pickId}`)} text={`${s.playerName} ${s.statLine} for ${s.worth}: ${RESULT[s.result]}`} className="w-full" />

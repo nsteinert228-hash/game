@@ -50,12 +50,12 @@ export function CardDetail({ id }: { id: string }) {
       <header>
         <a href="/admin/cards" className="text-sm text-muted">‹ Cards</a>
         <h1 className="font-display text-2xl">
-          {c.playerName} · {c.statType}
+          {c.playerName}, {c.statType}
         </h1>
         <p className="text-sm text-muted">
-          {c.gameDay} · {c.league ?? c.sport} · {c.awayTeam} @ {c.homeTeam} · starts {fmtTime(c.startsAt)} · <strong className="text-text">{c.status}</strong>
-          {c.heldAt && <span className="text-warn"> · held since {fmtTime(c.heldAt)}</span>} · {c._count.picks} {c._count.picks === 1 ? "pick" : "picks"}
-          {c.externalGameId && <> · game {c.externalGameId} · player {c.externalPlayerId}</>}
+          {c.gameDay}, {c.league ?? c.sport}, {c.awayTeam} @ {c.homeTeam}, starts {fmtTime(c.startsAt)}, <strong className="text-text">{c.status}</strong>
+          {c.heldAt && <span className="text-warn">, held since {fmtTime(c.heldAt)}</span>}, {c._count.picks} {c._count.picks === 1 ? "pick" : "picks"}
+          {c.externalGameId && <>, game {c.externalGameId}, player {c.externalPlayerId}</>}
         </p>
         {c.voidReason && <p className="text-sm text-warn">Void: {c.voidReason}</p>}
         {c.finalStatValue != null && <p className="text-sm">Final stat: <strong>{c.finalStatValue}</strong> (settled {fmtTime(c.settledAt)})</p>}
@@ -145,10 +145,10 @@ export function CardDetail({ id }: { id: string }) {
           {preview && (
             <div className="mt-2 text-sm">
               <strong>{preview.dryRun ? "Dry run" : "Result"}:</strong> {preview.previousStatus} → {preview.newStatus}
-              {preview.finalStatValue != null && ` at ${preview.finalStatValue}`} · {preview.picksAffected} {preview.picksAffected === 1 ? "pick" : "picks"} affected (
-              {Object.entries(preview.results).map(([k, v]) => `${v} ${k}`).join(", ")}){preview.changed === false && " · no change"}
+              {preview.finalStatValue != null && ` at ${preview.finalStatValue}`}, {preview.picksAffected} {preview.picksAffected === 1 ? "pick" : "picks"} affected (
+              {Object.entries(preview.results).map(([k, v]) => `${v} ${k}`).join(", ")}){preview.changed === false && ", no change"}
               <div className="text-xs text-muted">
-                {preview.stopOutcomes.map((o: any) => `${o.multiplier}x over ${o.line}: ${o.hit == null ? "–" : o.hit ? "hit" : "miss"}`).join(" · ")}
+                {preview.stopOutcomes.map((o: any) => `${o.multiplier}x over ${o.line}: ${o.hit == null ? "–" : o.hit ? "hit" : "miss"}`).join(", ")}
               </div>
             </div>
           )}

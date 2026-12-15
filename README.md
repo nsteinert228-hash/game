@@ -2,7 +2,7 @@
 
 One card a day: one player, one stat, a six-stop slider of overs. Live at https://www.balluptop.run.
 
-Next.js (App Router) · Prisma/Postgres · Auth.js (email magic link + Google) · Tailwind · Zod · Vitest · Playwright.
+Next.js (App Router), Prisma/Postgres, Auth.js (email link, optional password, Google), Tailwind, Zod, Vitest, Playwright.
 
 ## Run it locally
 
@@ -52,6 +52,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/cron/generate-ca
 | `lib/settlement.ts`, `lib/recompute.ts` | Idempotent settlement; full-history recompute used by re-settles and the script. |
 | `app/` | Pages and API routes (`/api/...`, spec section 8). |
 | `prisma/` | Schema and migrations (includes a partial unique index: one live card per day; append-only audit/revision tables). |
+| `lib/password.ts`, `lib/password-auth.ts`, `app/signin/` | Password hashing and rules (scrypt), password sign-in and changes on the same database sessions as the email link, and the sign-in form. |
 | `lib/logo.ts`, `public/logo*.svg`, `public/wordmark.svg` | The logo (the "b" with the ball up top) and wordmark as vector outlines. |
 
 ## Tests and scripts
@@ -86,6 +87,7 @@ Follow **[docs/SETUP.md](docs/SETUP.md)**, a step-by-step guide covering domain,
 - Steps: every hit at 100 to 500 is **one step**; 3 steps raise the streak tier. A hit at 50 scores but gives no step. A miss takes the steps back to 0. The 50 stop can be taken at most twice in a row.
 - A player can **sit a card out** (and change their mind until the game starts). Sitting out, or not picking at all, changes nothing: no points, no step, and the tier stays (`MISSED_DAY_RESETS_STREAK: false`).
 - **One public leaderboard.** There are no private leagues.
+- Sign-in: the first sign-in is by **email link**, which proves the address. A player can then **create a password** (at the welcome step or on the profile) and sign in with email and password from then on. Changing a password needs the current one. A forgotten password is replaced by signing in with an email link ("Forgot password?") and setting a new one within 15 minutes. Changing a password signs out the player's other devices. Hashes (scrypt, salted) live in their own table; password attempts are limited to 10 per email and 40 per network every 15 minutes.
 - Seasons are **calendar months**, and each is its own competition. On the 1st (Eastern game days), everyone's tier, steps, points and the count for the 50-stop rule start from zero. The only leaderboard is the current month; past months stay viewable as final standings. There are no weekly or all-time boards.
 - Leagues: **NBA only** in production (the only GOAT subscription). NFL support is built and tested; enable it with `"nfl"` in `US_SPORTS`. Add `"nhl"`, `"mlb"` or soccer leagues in `config/pipeline.ts` after subscribing.
 

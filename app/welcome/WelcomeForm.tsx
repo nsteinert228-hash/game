@@ -1,9 +1,21 @@
 "use client";
 import { useState } from "react";
 import { COUNTRIES, US_STATES } from "@/lib/regions";
+import { PasswordField } from "@/components/PasswordField";
 
-export function WelcomeForm({ next, initial }: { next: string; initial: { displayName: string; dateOfBirth: string; region: string } }) {
+export function WelcomeForm({
+  next,
+  email,
+  hasPassword,
+  initial,
+}: {
+  next: string;
+  email: string;
+  hasPassword: boolean;
+  initial: { displayName: string; dateOfBirth: string; region: string };
+}) {
   const [form, setForm] = useState({ ...initial, ageConfirmed: false });
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -11,21 +23,28 @@ export function WelcomeForm({ next, initial }: { next: string; initial: { displa
     e.preventDefault();
     setError(null);
     if (!form.ageConfirmed) return setError("Please confirm you are 18 or older.");
+    if (password && [...password].length < 8) return setError("Use at least 8 characters for your password, or leave it empty.");
     setBusy(true);
-    const res = await fetch("/api/me", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        displayName: form.displayName.trim(),
-        ...(initial.dateOfBirth ? {} : { dateOfBirth: form.dateOfBirth }),
-        region: form.region,
-        ageConfirmed: true,
-      }),
+    const send = (url: string, method: string, body: unknown) =>
+      fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await send("/api/me", "PATCH", {
+      displayName: form.displayName.trim(),
+      ...(initial.dateOfBirth ? {} : { dateOfBirth: form.dateOfBirth }),
+      region: form.region,
+      ageConfirmed: true,
     });
-    setBusy(false);
     if (!res.ok) {
+      setBusy(false);
       const j = await res.json().catch(() => null);
       return setError(j?.error?.message ?? "Could not save");
+    }
+    if (password) {
+      const pw = await send("/api/me/password", "PUT", { password });
+      if (!pw.ok) {
+        setBusy(false);
+        const j = await pw.json().catch(() => null);
+        return setError(j?.error?.message ?? "Could not save your password");
+      }
     }
     window.location.href = next;
   }
@@ -84,6 +103,20 @@ export function WelcomeForm({ next, initial }: { next: string; initial: { displa
           </optgroup>
         </select>
       </label>
+      {!hasPassword && (
+        <>
+          {/* Lets a password manager save the password under the right account. */}
+          <input type="email" name="username" autoComplete="username" value={email} readOnly hidden />
+          <PasswordField
+            label="Password (optional)"
+            name="new-password"
+            autoComplete="new-password"
+            value={password}
+            onChange={setPassword}
+            help="Create one to sign in without an email link next time. At least 8 characters."
+          />
+        </>
+      )}
       <label className="flex items-start gap-3 border-y border-line py-4">
         <input
           type="checkbox"
