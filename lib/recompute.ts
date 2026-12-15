@@ -5,7 +5,8 @@
  */
 import { gameConfig, type GameConfig } from "@/config/game";
 import type { Db } from "@/lib/db";
-import { applyOutcome, INITIAL_STREAK_STATE, type CardOutcome, type StreakState } from "@/lib/scoring";
+import { seasonKey } from "@/lib/gameday";
+import { applyOutcome, INITIAL_STREAK_STATE, startSeason, type CardOutcome, type StreakState } from "@/lib/scoring";
 
 export interface RecomputeResult {
   userId: string;
@@ -38,14 +39,19 @@ export async function recomputeUser(db: Db, userId: string, now: Date = new Date
   ].sort((a, b) => a.gameDay.localeCompare(b.gameDay));
 
   let state: StreakState = { ...INITIAL_STREAK_STATE };
+  /** Season the cached state belongs to (null until the first counted day). */
+  let season: string | null = null;
   let picksUpdated = 0;
   for (const item of items) {
+    if (item.pick?.result === "pending") continue; // not settled yet
+    const itemSeason = seasonKey(item.gameDay);
+    if (season !== null && itemSeason !== season) state = startSeason(state, config);
+    season = itemSeason;
     if (!item.pick) {
       state = applyOutcome(state, { kind: "none" }, config).after;
       continue;
     }
     const p = item.pick;
-    if (p.result === "pending") continue; // not settled yet
     const multiplier = p.cardStop.multiplier;
     const outcome: CardOutcome =
       p.result === "hit" ? { kind: "hit", multiplier } : p.result === "miss" ? { kind: "miss", multiplier } : { kind: "void", multiplier };
@@ -79,6 +85,7 @@ export async function recomputeUser(db: Db, userId: string, now: Date = new Date
       bestStreakSteps: state.bestStreakSteps,
       consecutiveSafePicks: state.consecutiveSafePicks,
       totalPoints: state.totalPoints,
+      streakSeason: season,
     },
   });
   return { userId, state, picksUpdated };

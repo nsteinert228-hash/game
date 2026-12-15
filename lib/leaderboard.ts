@@ -3,31 +3,20 @@
  * and are never the source of truth.
  */
 import { prisma } from "@/lib/db";
-import { isoWeekKey, monthKey } from "@/lib/gameday";
+import { seasonKey } from "@/lib/gameday";
 import { tierFor } from "@/lib/scoring";
 import type { LeaderboardPeriod } from "@prisma/client";
 
 /**
- * Seasons are calendar months (game days, Eastern), so the separate "month"
- * board would duplicate the season board and is not built.
+ * The only leaderboard is the season: a calendar month. Each month is a new
+ * competition, so there are no weekly or all-time boards.
  */
-export const PERIODS: LeaderboardPeriod[] = ["week", "season", "all"];
+export const PERIODS: LeaderboardPeriod[] = ["season"];
 
-export function seasonKey(gameDay: string): string {
-  return monthKey(gameDay);
-}
+export { seasonKey };
 
-export function periodKeyFor(period: LeaderboardPeriod, gameDay: string): string {
-  switch (period) {
-    case "week":
-      return isoWeekKey(gameDay);
-    case "month":
-      return monthKey(gameDay);
-    case "season":
-      return seasonKey(gameDay);
-    case "all":
-      return "all";
-  }
+export function periodKeyFor(_period: LeaderboardPeriod, gameDay: string): string {
+  return seasonKey(gameDay);
 }
 
 /** Rebuild every leaderboard aggregate from settled picks. */
@@ -64,14 +53,18 @@ export interface LeaderboardRow {
   userId: string;
   displayName: string;
   points: number;
-  tier: number;
+  /** Current streak tier; null for finished seasons. */
+  tier: number | null;
   hits: number;
   picks: number;
 }
 
 export interface LeaderboardPage {
   period: LeaderboardPeriod;
+  /** Season shown (YYYY-MM). */
   periodKey: string;
+  /** True when this is the season in progress. */
+  current: boolean;
   page: number;
   pageSize: number;
   total: number;
@@ -82,13 +75,19 @@ export interface LeaderboardPage {
 export const PAGE_SIZE = 50;
 
 export async function queryLeaderboard(opts: {
-  period: LeaderboardPeriod;
+  period?: LeaderboardPeriod;
+  /** Today's game day; the season shown defaults to the one containing it. */
   gameDay: string;
+  /** A past season to show (YYYY-MM). */
+  season?: string | null;
   page: number;
   leagueId?: string | null;
   viewerId?: string | null;
 }): Promise<LeaderboardPage> {
-  const periodKey = periodKeyFor(opts.period, opts.gameDay);
+  const period: LeaderboardPeriod = "season";
+  const currentSeason = seasonKey(opts.gameDay);
+  const periodKey = opts.season ?? currentSeason;
+  const current = periodKey === currentSeason;
   const page = Math.max(1, opts.page);
   const offset = (page - 1) * PAGE_SIZE;
   const league = opts.leagueId ?? null;
@@ -98,10 +97,10 @@ export async function queryLeaderboard(opts: {
     { rank: bigint; userId: string; displayName: string; points: number; hits: number; picks: number; streakSteps: number; total: bigint }[]
   >`
     WITH base AS (
-      SELECT e."userId", u."displayName", e.points, e.hits, e.picks, u."streakSteps"
+      SELECT e."userId", u."displayName", e.points, e.hits, e.picks, CASE WHEN u."streakSeason" = ${periodKey} THEN u."streakSteps" ELSE 0 END AS "streakSteps"
       FROM "LeaderboardEntry" e
       JOIN "User" u ON u.id = e."userId"
-      WHERE e.period = ${opts.period}::"LeaderboardPeriod" AND e."periodKey" = ${periodKey}
+      WHERE e.period = ${period}::"LeaderboardPeriod" AND e."periodKey" = ${periodKey}
         AND u."deletedAt" IS NULL AND u."emailVerified" IS NOT NULL AND u."displayName" IS NOT NULL
         AND (${league}::uuid IS NULL OR EXISTS (
           SELECT 1 FROM "LeagueMember" m WHERE m."leagueId" = ${league}::uuid AND m."userId" = e."userId"))
@@ -116,7 +115,7 @@ export async function queryLeaderboard(opts: {
     userId: r.userId,
     displayName: r.displayName,
     points: r.points,
-    tier: tierFor(r.streakSteps),
+    tier: current ? tierFor(r.streakSteps) : null,
     hits: r.hits,
     picks: r.picks,
   });
@@ -127,9 +126,9 @@ export async function queryLeaderboard(opts: {
   if (opts.viewerId && !rows.some((r) => r.userId === opts.viewerId)) {
     const mine = await prisma.$queryRaw<typeof ranked>`
       WITH base AS (
-        SELECT e."userId", u."displayName", e.points, e.hits, e.picks, u."streakSteps"
+        SELECT e."userId", u."displayName", e.points, e.hits, e.picks, CASE WHEN u."streakSeason" = ${periodKey} THEN u."streakSteps" ELSE 0 END AS "streakSteps"
         FROM "LeaderboardEntry" e JOIN "User" u ON u.id = e."userId"
-        WHERE e.period = ${opts.period}::"LeaderboardPeriod" AND e."periodKey" = ${periodKey}
+        WHERE e.period = ${period}::"LeaderboardPeriod" AND e."periodKey" = ${periodKey}
           AND u."deletedAt" IS NULL AND u."emailVerified" IS NOT NULL AND u."displayName" IS NOT NULL
           AND (${league}::uuid IS NULL OR EXISTS (
             SELECT 1 FROM "LeagueMember" m WHERE m."leagueId" = ${league}::uuid AND m."userId" = e."userId"))
@@ -143,8 +142,20 @@ export async function queryLeaderboard(opts: {
     me = rows.find((r) => r.userId === opts.viewerId) ?? null;
   }
   if (!ranked.length && !me) {
-    const count = await prisma.leaderboardEntry.count({ where: { period: opts.period, periodKey } });
+    const count = await prisma.leaderboardEntry.count({ where: { period, periodKey } });
     total = league ? 0 : Math.min(count, total);
   }
-  return { period: opts.period, periodKey, page, pageSize: PAGE_SIZE, total, rows, me };
+  return { period, periodKey, current, page, pageSize: PAGE_SIZE, total, rows, me };
+}
+
+/** Seasons that have a leaderboard, newest first. */
+export async function listSeasons(limit = 24): Promise<string[]> {
+  const rows = await prisma.leaderboardEntry.findMany({
+    where: { period: "season" },
+    distinct: ["periodKey"],
+    select: { periodKey: true },
+    orderBy: { periodKey: "desc" },
+    take: limit,
+  });
+  return rows.map((r) => r.periodKey);
 }

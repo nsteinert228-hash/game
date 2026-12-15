@@ -37,10 +37,10 @@ export function ProfileClient({ isAdmin }: { isAdmin: boolean }) {
       <h1 className="font-display text-3xl">{me.user.displayName ?? "Profile"}</h1>
       <dl className="grid grid-cols-2 gap-3 text-center">
         {[
-          ["Total points", me.streak.totalPoints.toLocaleString()],
+          ["Points this season", me.streak.totalPoints.toLocaleString()],
           ["Streak tier", `${me.streak.tier}x`],
           ["Current hit streak", me.streak.currentHitStreak],
-          ["Best streak", `${me.streak.bestStreakSteps} steps`],
+          ["Best streak this season", `${me.streak.bestStreakSteps} steps`],
         ].map(([k, v]) => (
           <div key={k} className="rounded-2xl border border-line bg-panel p-3">
             <dt className="text-xs uppercase tracking-widest text-muted">{k}</dt>

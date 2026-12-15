@@ -23,6 +23,10 @@ async function main() {
   const gameDay = gameDayFor(now);
   if (await getLiveCard(prisma, gameDay)) return console.log(`Card for ${gameDay} already exists`);
 
+  // Never invent a card outside fixture mode: a demo card in production would be a real, playable card.
+  if ((process.env.DATA_PROVIDER ?? "fixture") !== "fixture") {
+    return console.log("Not in fixture mode: no card created. The pipeline (or the admin console) makes real cards.");
+  }
   try {
     const r = await generateCard({ now, providers: getProviders(), force: true });
     if (r.status === "published") return console.log(`Generated card for ${gameDay}: ${r.card!.playerName} ${r.card!.statType}`);

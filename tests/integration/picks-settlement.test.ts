@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { lockDueCards, voidUnsettledCard } from "@/lib/cards";
-import { submitPick } from "@/lib/picks";
+import { pickEligibility, submitPick } from "@/lib/picks";
+import { streakView } from "@/lib/views";
 import { settleCard } from "@/lib/settlement";
 import { recomputeUser } from "@/lib/recompute";
 import { rebuildLeaderboards, queryLeaderboard } from "@/lib/leaderboard";
@@ -165,12 +166,62 @@ describe("settlement", () => {
     const { alice, bob, card } = await setup();
     await settleCard(card.id, { kind: "value", value: 41 }, { actorId: "system" });
     await rebuildLeaderboards();
-    const lb = await queryLeaderboard({ period: "week", gameDay: "2026-01-10", page: 1, viewerId: alice.id });
+    const lb = await queryLeaderboard({ gameDay: "2026-01-10", page: 1, viewerId: alice.id });
+    expect(lb.periodKey).toBe("2026-01");
+    expect(lb.current).toBe(true);
     expect(lb.rows.map((r) => [r.displayName, r.points])).toEqual([
       ["bob", 500],
       ["alice", 200],
     ]);
     expect(lb.rows[1].rank).toBe(2);
     expect(bob.id).toBe(lb.rows[0].userId);
+  });
+
+  it("starts every season (calendar month) from zero", async () => {
+    const alice = await makeUser();
+    // Three 1x hits at the end of January, then one 1x hit on 1 February.
+    const days = ["2026-01-29", "2026-01-30", "2026-01-31", "2026-02-01"];
+    const cards = [];
+    for (const d of days) {
+      const c = await makeCard(d, start(d));
+      cards.push(c);
+      await submitPick({ userId: alice.id, cardId: c.id, cardStopId: stopId(c, 1), now: new Date(c.startsAt.getTime() - 1000) });
+    }
+    await lockDueCards(new Date("2026-03-01T00:00:00Z"));
+    for (const c of cards.slice(0, 3)) await settleCard(c.id, { kind: "value", value: 30 }, { actorId: "system" });
+    let u = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
+    expect([u.streakSteps, u.totalPoints, u.streakSeason]).toEqual([3, 300, "2026-01"]);
+
+    // Before any February pick settles, February shows a fresh state.
+    expect(streakView(u, "2026-02-01")).toMatchObject({ season: "2026-02", streakSteps: 0, tier: 1, totalPoints: 0 });
+    expect(streakView(u, "2026-01-31")).toMatchObject({ streakSteps: 3, tier: 2, totalPoints: 300 });
+
+    // The February hit is scored at tier 1, not the tier 2 earned in January.
+    await settleCard(cards[3].id, { kind: "value", value: 30 }, { actorId: "system" });
+    u = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
+    expect([u.streakSteps, u.totalPoints, u.bestStreakSteps, u.streakSeason]).toEqual([1, 100, 1, "2026-02"]);
+    expect(await prisma.pick.findFirstOrThrow({ where: { cardId: cards[3].id } })).toMatchObject({ tierAtPick: 1, pointsAwarded: 100 });
+
+    // Each month has its own leaderboard.
+    await rebuildLeaderboards();
+    const jan = await queryLeaderboard({ gameDay: "2026-02-01", season: "2026-01", page: 1 });
+    const feb = await queryLeaderboard({ gameDay: "2026-02-01", page: 1 });
+    expect(jan.rows.map((r) => [r.points, r.tier])).toEqual([[300, null]]);
+    expect(feb.rows.map((r) => [r.points, r.tier])).toEqual([[100, 1]]);
+  });
+
+  it("the parking rule starts over each season", async () => {
+    const alice = await makeUser();
+    const days = ["2026-01-30", "2026-01-31", "2026-02-01"];
+    const cards = [];
+    for (const d of days) cards.push(await makeCard(d, start(d)));
+    for (const c of cards.slice(0, 2)) {
+      await submitPick({ userId: alice.id, cardId: c.id, cardStopId: stopId(c, 0.5), now: new Date(c.startsAt.getTime() - 1000) });
+    }
+    // Two 0.5x picks in January would block a third in January, but not on 1 February.
+    expect((await pickEligibility(prisma, alice.id, "2026-02-01")).safeStopDisabled).toBe(false);
+    await expect(
+      submitPick({ userId: alice.id, cardId: cards[2].id, cardStopId: stopId(cards[2], 0.5), now: new Date(cards[2].startsAt.getTime() - 1000) }),
+    ).resolves.toBeTruthy();
   });
 });

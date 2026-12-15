@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { gameConfig } from "@/config/game";
 import { prisma, type Db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { seasonStartDay } from "@/lib/gameday";
 import { consecutiveSafeFromHistory, isSafeMultiplier, isSafeStopAllowed } from "@/lib/scoring";
 import type { Pick as PickRow } from "@prisma/client";
 
@@ -28,8 +29,10 @@ export function hashIp(ip: string | null | undefined): string | null {
  * non-void picks (settled or not), so an unsettled previous card still counts.
  */
 export async function consecutiveSafeBefore(db: Db, userId: string, gameDay: string): Promise<number> {
+  // Each season starts the parking-rule count over.
+  const from = gameConfig.STREAK_RESETS_EACH_SEASON ? seasonStartDay(gameDay) : "0000-00-00";
   const earlier = await db.pick.findMany({
-    where: { userId, result: { not: "void" }, card: { gameDay: { lt: gameDay }, status: { not: "void" } } },
+    where: { userId, result: { not: "void" }, card: { gameDay: { lt: gameDay, gte: from }, status: { not: "void" } } },
     select: { card: { select: { gameDay: true } }, cardStop: { select: { multiplier: true } } },
   });
   earlier.sort((a, b) => a.card.gameDay.localeCompare(b.card.gameDay));

@@ -74,6 +74,9 @@ model User {
   bestStreakSteps      Int       @default(0)
   consecutiveSafePicks Int       @default(0)
   totalPoints          Int       @default(0)
+  /// Season (YYYY-MM) the cached streak and points above belong to. A user
+  /// with no settled pick this season is shown a fresh (zero) state.
+  streakSeason         String?
   notificationPrefs    Json      @default("{\"reminderEmail\":false,\"resultEmail\":false}")
   deletedAt            DateTime?
   createdAt            DateTime  @default(now())

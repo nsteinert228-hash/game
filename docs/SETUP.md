@@ -1,0 +1,192 @@
+# Going live: step-by-step setup
+
+This takes about an hour, most of it waiting on DNS and account sign-ups. Steps 1–6 create accounts and collect values; step 7 deploys. Keep a scratch note of the values as you go. **Never commit them to the repo.**
+
+Prices are from the time of writing; check the current ones.
+
+| Service | Used for | Cost |
+| --- | --- | --- |
+| balldontlie (GOAT, NFL + NBA) | Schedules, odds, player props, final stats | ~$80/month |
+| Vercel Pro | Hosting and the scheduled jobs | $20/month |
+| Neon (or Supabase) | Postgres | Free tier is enough to start |
+| Resend (or any SMTP provider) | Sign-in links, reminders, alerts | Free tier: 3,000 emails/month, 100/day |
+| A domain | Site address and sending email | ~$10–20/year |
+
+---
+
+## 1. Domain
+
+You need a domain before email will work, because email providers only send from a domain you've verified.
+
+1. Buy one, from Vercel (Domains → Buy) or any registrar.
+2. Decide the site address, e.g. `https://dailypick.example`. This becomes **`APP_URL`** (no trailing slash).
+
+## 2. Database (Neon)
+
+1. Sign up at neon.tech and create a project in a US East region, close to Vercel's default region.
+2. On the dashboard's **Connection details**, copy two connection strings:
+   - **Pooled** (the host contains `-pooler`): the app uses this. Add `&pgbouncer=true&connection_limit=1` to the end. This is **`DATABASE_URL`**:
+     `postgresql://USER:PASS@ep-xxx-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&pgbouncer=true&connection_limit=1`
+   - **Direct** (no `-pooler`): used only for migrations, from your own computer (step 8).
+
+## 3. Email (Resend)
+
+1. Sign up at resend.com, then **Domains → Add domain**. Add the DNS records it shows at your registrar and wait for "Verified".
+2. **API Keys → Create** (permission: sending access). Copy the key, which starts with `re_`.
+3. Your values:
+   - `SMTP_URL` = `smtps://resend:re_YOUR_KEY@smtp.resend.com:465`
+   - `EMAIL_FROM` = `Daily Pick <noreply@your-domain>`
+   - `EMAIL_TRANSPORT` = `smtp`
+
+Mind the 100/day limit on the free tier. Sign-in links and alerts are small, but reminder and result emails (which players opt into) count too. Upgrade once you have more than a few dozen active players.
+
+## 4. balldontlie
+
+1. Sign up at balldontlie.io and subscribe to **GOAT for NFL** and **GOAT for NBA**. Player props and betting odds are only on GOAT.
+2. Copy your API key. This is **`BALLDONTLIE_API_KEY`**. Set **`DATA_PROVIDER`** = `balldontlie`.
+
+Nothing has been tested against the live API yet (see `docs/balldontlie-checks.md`). Do step 10 in your first week.
+
+## 5. Google sign-in (optional)
+
+Email magic links work without this. To add "Continue with Google":
+
+1. Go to console.cloud.google.com and create a project.
+2. **APIs & Services → OAuth consent screen**: choose External, fill in the app name and support email, and add your domain. Publish the app; while it's in "Testing", only listed test users can sign in.
+3. **Credentials → Create credentials → OAuth client ID** → Web application.
+   - Authorized JavaScript origin: your `APP_URL`
+   - Authorized redirect URI: `APP_URL/api/auth/callback/google`, e.g. `https://dailypick.example/api/auth/callback/google`
+4. Copy the client ID and secret: **`AUTH_GOOGLE_ID`** and **`AUTH_GOOGLE_SECRET`**.
+
+The Google button only appears when both are set.
+
+## 6. Secrets and alerts
+
+Generate three random secrets. Run this once for each and keep the outputs:
+
+```bash
+openssl rand -base64 32
+```
+
+- **`AUTH_SECRET`**: signs sessions. If it changes, everyone is signed out.
+- **`CRON_SECRET`**: protects the job endpoints. Vercel sends it to them automatically.
+- **`IP_HASH_SALT`**: picks store a salted hash of the IP address, never the address itself.
+
+Alerts (a card can't be built, a provider is down, a settlement is held) go to:
+
+- **`ALERT_EMAILS`**: comma-separated addresses. Admin accounts also get them.
+- **`ALERT_WEBHOOK_URL`** (optional): a Slack incoming-webhook URL (api.slack.com/apps → Incoming Webhooks).
+
+## 7. Deploy on Vercel
+
+1. **Get the code onto `main`.** All the work is on the branch `claude/eloquent-dijkstra-39ksyu`, and Vercel deploys production from `main`. Merge it on GitHub, or ask me to open a pull request.
+2. At vercel.com, **upgrade to Pro**. Hobby only allows daily scheduled jobs, and the lock job must run every minute.
+3. **Add New → Project** → import `nsteinert228-hash/game`. Keep the defaults: framework Next.js, build command `npm run build`.
+4. Before the first deploy, open **Environment Variables** and add these for **Production**:
+
+   | Name | Value |
+   | --- | --- |
+   | `DATABASE_URL` | Pooled Neon URL from step 2 |
+   | `APP_URL` | `https://your-domain` |
+   | `AUTH_SECRET` | From step 6 |
+   | `CRON_SECRET` | From step 6 |
+   | `IP_HASH_SALT` | From step 6 |
+   | `SMTP_URL`, `EMAIL_FROM`, `EMAIL_TRANSPORT` | From step 3 |
+   | `DATA_PROVIDER`, `BALLDONTLIE_API_KEY` | From step 4 |
+   | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | From step 5, if used |
+   | `ALERT_EMAILS`, `ALERT_WEBHOOK_URL` | From step 6 |
+
+   **Do not set** `ENABLE_DEV_OUTBOX`, `DISABLE_RATE_LIMITS`, `FIXTURE_DIR` or `RECORD_FIXTURES_DIR` in production.
+5. Click **Deploy**.
+6. **Settings → Domains**: add your domain and follow the DNS instructions.
+7. **Settings → Cron Jobs**: you should see six jobs from `vercel.json` (lock every minute, generate every 30 minutes, monitor and settle every 10, reminders every 15, and a daily leaderboard rebuild).
+
+## 8. Set up the database (from your computer)
+
+Clone the repo, run `npm install`, then create the tables. Use the **direct** (non-pooled) Neon URL:
+
+```bash
+DATABASE_URL="postgresql://USER:PASS@ep-xxx.us-east-2.aws.neon.tech/neondb?sslmode=require" npm run db:migrate
+```
+
+Repeat this command whenever a change includes a new migration in `prisma/migrations`.
+
+Don't run `npm run db:seed` against production. It's for local development only.
+
+## 9. First sign-in and admin
+
+1. Open your site, sign in with your email and finish the profile.
+2. Make your account an admin (again with the direct URL):
+
+```bash
+DATABASE_URL="<direct Neon URL>" npm run make-admin -- you@your-domain
+```
+
+3. Reload. **Profile → Admin** opens the admin console.
+4. On **Pipeline**:
+   - The jobs table should fill in as the scheduled jobs run.
+   - Before 6:00 ET, `generate-card` reports "too early". After that, it builds the day's card from that day's NFL/NBA games.
+   - **Run now** on `generate-card` triggers it immediately.
+   - **Providers** shows whether balldontlie calls are succeeding.
+5. If no card can be built (no games, or no props posted yet), you get an alert at 11:00 ET. Make one by hand under **New card** if you like.
+
+From here the day runs itself:
+- The card is published in the morning.
+- It locks at game start.
+- It settles about an hour after the final whistle, once two stat fetches agree.
+- Leaderboards update after each settlement.
+
+You only step in when an alert arrives.
+
+## 10. First week: record real data (from your computer)
+
+Recording must run on your computer: Vercel can't save files. This captures real balldontlie responses so the adapter code marked `UNVERIFIED` can be checked and the lines recalibrated.
+
+1. Create `.env.local`. It isn't committed and overrides `.env`:
+
+   ```
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dailypick
+   DATA_PROVIDER=balldontlie
+   BALLDONTLIE_API_KEY=your key
+   RECORD_FIXTURES_DIR=fixtures/recorded
+   CRON_SECRET=local-secret
+   EMAIL_TRANSPORT=console
+   ```
+
+   This uses a local Postgres, **not** production.
+
+2. Start the app with `npm run dev`. On a few game days, trigger the jobs: once in the morning, then again after the games end.
+
+```bash
+curl -H "x-cron-secret: local-secret" localhost:3000/api/cron/generate-card
+```
+
+```bash
+curl -H "x-cron-secret: local-secret" localhost:3000/api/cron/settle-cards
+```
+
+3. Responses are saved as `fixtures/recorded/<date>.json`. Commit them, or send them to me. I'll check the unverified field names against them and rerun the backtest on real lines.
+
+Meanwhile, the admin **Report** page shows, as cards settle, how often each stop actually hits compared with its target.
+
+## 11. Off-season
+
+With only NFL and NBA:
+- From about mid-June to early September there are no games.
+- From September to late October, cards appear on NFL days only.
+
+On days with no games, players see "No card today". To stop the daily no-card alert over the summer, use **Pause all** on the admin Pipeline page. **Resume all** when the season returns.
+
+## Checklist
+
+- [ ] Domain bought; `APP_URL` decided
+- [ ] Neon project; pooled and direct URLs saved
+- [ ] Resend domain verified; `SMTP_URL` and `EMAIL_FROM` ready
+- [ ] balldontlie GOAT for NFL and NBA; API key
+- [ ] (Optional) Google OAuth client with the redirect URI
+- [ ] `AUTH_SECRET`, `CRON_SECRET`, `IP_HASH_SALT` generated; alert addresses
+- [ ] Branch merged into `main`
+- [ ] Vercel Pro; project imported; environment variables set; deployed; domain attached
+- [ ] `npm run db:migrate` with the direct URL
+- [ ] Signed in; `npm run make-admin`; admin Pipeline page shows jobs running
+- [ ] First card published and settled without intervention

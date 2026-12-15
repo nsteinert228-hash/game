@@ -10,6 +10,7 @@ import { isAdult } from "@/lib/picks";
 import { displayNameProblem } from "@/lib/profanity";
 import { requireUser } from "@/lib/session";
 import { streakView } from "@/lib/views";
+import { gameDayFor } from "@/lib/gameday";
 import { REGION_CODES } from "@/lib/regions";
 
 export const GET = route(async () => {
@@ -30,7 +31,7 @@ export const GET = route(async () => {
       emailVerified: Boolean(user.emailVerified),
       notificationPrefs: parsePrefs(user.notificationPrefs),
     },
-    streak: streakView(user),
+    streak: streakView(user, gameDayFor(new Date())),
     hitRateByStop: gameConfig.STOPS.map((s) => {
       const r = byStop.find((b) => b.multiplier === s.multiplier);
       const picks = Number(r?.picks ?? 0);

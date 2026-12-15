@@ -66,27 +66,22 @@ npm run build && npm run test:e2e   # Playwright; uses a dailypick_e2e database
 - `npm run simulate`: 20k players × 180 days of strategy simulation. Fails if any strategy beats always-1x by more than 10%.
 - `npm run backtest`: generates and settles a card for each fixture day in `fixtures/backtest` and reports hit rate by stop.
 - `npm run recompute-user -- <userId> | --all | --check`: rebuilds scores from pick history. `--check` only reports differences.
+- `npm run make-admin -- you@example.com`: gives an existing account the admin role.
 
 Results at the time of writing:
-- Simulation: always-1x 10,279; always-5x 9,116; always-0.5x 8,548. The best strategy (build to tier 2 at 1x, then hold at 0.5x) is +3.2%.
+- Simulation, mean points per 30-card season with monthly streak resets: always-1x 1,693; always-5x 1,518; always-0.5x 1,404. The best strategy (build to tier 2 at 1x, then hold at 0.5x) is +2.5%. Riskier stops have the higher 99th percentile (always-5x 2,417 vs always-1x 2,233), so they're how you top a busy month.
 - Backtest on 40 synthetic days with only NFL and NBA enabled: 29 cards (15 NBA, 14 NFL). All 11 days without a card fall before the NBA season starts, on days with no NFL game. 40% of stops were modelled. Hit rates: 0.5x 70%, 1x 41%, 2x 22%, 3x 16%, 4x 6%, 5x 11%. That sample is small and synthetic; recalibrate on recorded real data.
 
 Set `PW_CHROMIUM_PATH` to use an already-installed Chromium for the E2E suite.
 
-## Deploying (needs your accounts)
+## Deploying
 
-1. **Postgres**: a managed instance (Neon, Supabase, RDS…). Set `DATABASE_URL` and run `npm run db:migrate` on deploy.
-2. **Vercel**: import the repo and set the env vars from `.env.example`. `vercel.json` schedules the cron jobs, and Vercel sends `CRON_SECRET` automatically. Locking runs every minute, which needs a paid Vercel plan; elsewhere, call `/api/cron/*` from any scheduler.
-3. **Auth**: set `AUTH_SECRET`. For Google sign-in, create an OAuth client with redirect `https://<domain>/api/auth/callback/google` and set `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET`.
-4. **Email**: set `SMTP_URL`, `EMAIL_FROM` and `EMAIL_TRANSPORT=smtp`.
-5. **Data**: set `DATA_PROVIDER=balldontlie` and `BALLDONTLIE_API_KEY`. Props and odds need the GOAT tier for each league, about $40/league/month. Only **NFL and NBA** are enabled (`US_SPORTS` in `config/pipeline.ts`), so subscribe to those two. Read `docs/balldontlie-checks.md` first.
-6. **Alerts**: set `ALERT_EMAILS` and/or `ALERT_WEBHOOK_URL` (Slack-compatible). Admin users also receive alert emails.
-7. Never set `ENABLE_DEV_OUTBOX` or `DISABLE_RATE_LIMITS` in production.
+Follow **[docs/SETUP.md](docs/SETUP.md)**, a step-by-step guide covering domain, database, email, balldontlie, Google sign-in, Vercel, first admin, recording real data, and the off-season.
 
 ## Decisions
 
 - Name: **Daily Pick**.
-- Seasons are **calendar months**: a new season starts on the 1st of every month (Eastern game days). The season board replaces the separate monthly board. Streaks carry over between seasons.
+- Seasons are **calendar months**, and each is its own competition. On the 1st (Eastern game days), everyone's streak, points and parking-rule count start from zero. The only leaderboard is the current month; past months stay viewable as final standings. There are no weekly or all-time boards.
 - Missed days are free: skipping a day never costs a streak (`MISSED_DAY_RESETS_STREAK: false`).
 - Leagues: **NFL and NBA only**, to keep data costs down. Add `"nhl"`, `"mlb"` or soccer leagues in `config/pipeline.ts` after subscribing.
 

@@ -62,6 +62,11 @@ export interface GameConfig {
   MAX_CONSECUTIVE_SAFE: number;
   /** Decided: skipping a day (no pick) never costs a streak. */
   MISSED_DAY_RESETS_STREAK: boolean;
+  /**
+   * Decided: each season (calendar month) is a new competition. Streak,
+   * points and the parking-rule count start from zero on the 1st.
+   */
+  STREAK_RESETS_EACH_SEASON: boolean;
   GAME_DAY_TIMEZONE: string;
   GAME_DAY_ROLLOVER_HOUR: number;
   SETTLE_DELAY_MINUTES: number;
@@ -94,6 +99,7 @@ export const gameConfig: GameConfig = {
   MAX_TIER: 5,
   MAX_CONSECUTIVE_SAFE: 2,
   MISSED_DAY_RESETS_STREAK: false,
+  STREAK_RESETS_EACH_SEASON: true,
   GAME_DAY_TIMEZONE: "America/New_York",
   GAME_DAY_ROLLOVER_HOUR: 5,
   SETTLE_DELAY_MINUTES: 60,

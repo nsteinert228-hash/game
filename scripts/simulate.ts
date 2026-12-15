@@ -2,10 +2,14 @@
  * Season simulation (spec section 12). Uses the real scoring module and
  * config, so changing config/game.ts changes the output.
  *
- *   npm run simulate -- [--users 20000] [--days 180] [--seed 1]
+ *   npm run simulate -- [--users 20000] [--days 180] [--season-days 30] [--seed 1]
+ *
+ * Streaks reset every season (a calendar month, modelled as --season-days
+ * cards). Scores reported are the mean points per season, since each season
+ * is its own competition.
  */
 import { gameConfig } from "@/config/game";
-import { applyOutcome, INITIAL_STREAK_STATE, isSafeStopAllowed, tierFor, type StreakState } from "@/lib/scoring";
+import { applyOutcome, INITIAL_STREAK_STATE, isSafeStopAllowed, startSeason, tierFor, type StreakState } from "@/lib/scoring";
 
 const args = process.argv.slice(2);
 const arg = (name: string, def: number) => {
@@ -14,6 +18,8 @@ const arg = (name: string, def: number) => {
 };
 const USERS = arg("users", 20000);
 const DAYS = arg("days", 180);
+const SEASON_DAYS = arg("season-days", 30);
+const SEASONS = Math.max(1, Math.round(DAYS / SEASON_DAYS));
 let seed = arg("seed", 1) >>> 0;
 
 // Mulberry32: fast deterministic PRNG.
@@ -58,18 +64,22 @@ function percentile(sorted: Float64Array, p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
 }
 
-console.log(`Config ${gameConfig.CONFIG_VERSION}: ${USERS} users x ${DAYS} days per strategy\n`);
+console.log(`Config ${gameConfig.CONFIG_VERSION}: ${USERS} users x ${DAYS} days per strategy, seasons of ${SEASON_DAYS} cards (points per season)\n`);
 const rows: { name: string; mean: number; p90: number; p99: number }[] = [];
 for (const strat of strategies) {
   const totals = new Float64Array(USERS);
   for (let u = 0; u < USERS; u++) {
     let s: StreakState = { ...INITIAL_STREAK_STATE };
+    let points = 0;
     for (let d = 0; d < DAYS; d++) {
+      if (d > 0 && d % SEASON_DAYS === 0) s = startSeason(s);
       const m = strat.choose(s);
       const hit = rand() < prob.get(m)!;
-      s = applyOutcome(s, { kind: hit ? "hit" : "miss", multiplier: m }).after;
+      const r = applyOutcome(s, { kind: hit ? "hit" : "miss", multiplier: m });
+      points += r.points;
+      s = r.after;
     }
-    totals[u] = s.totalPoints;
+    totals[u] = points / SEASONS;
   }
   totals.sort();
   const mean = totals.reduce((a, b) => a + b, 0) / USERS;

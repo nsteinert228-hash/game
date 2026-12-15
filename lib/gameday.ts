@@ -157,3 +157,16 @@ export function isoWeekKey(gameDay: string): string {
 export function monthKey(gameDay: string): string {
   return gameDay.slice(0, 7);
 }
+
+/**
+ * Seasons are calendar months of game days. Each season is a separate
+ * competition: streaks and points start from zero on the 1st.
+ */
+export function seasonKey(gameDay: string): string {
+  return monthKey(gameDay);
+}
+
+/** First game day of the season that contains this game day. */
+export function seasonStartDay(gameDay: string): string {
+  return `${seasonKey(gameDay)}-01`;
+}

@@ -118,6 +118,11 @@ export function applyOutcome(
   };
 }
 
+/** State at the start of a new season (calendar month): everything starts over. */
+export function startSeason(state: StreakState, config: GameConfig = gameConfig): StreakState {
+  return config.STREAK_RESETS_EACH_SEASON ? { ...INITIAL_STREAK_STATE } : { ...state };
+}
+
 /** Replay a whole ordered history of outcomes from scratch. */
 export function replay(
   outcomes: readonly CardOutcome[],

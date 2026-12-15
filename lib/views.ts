@@ -1,6 +1,7 @@
 /** JSON views sent to the client. Never include other users' picks for an open card. */
 import { gameConfig, type StatType } from "@/config/game";
 import type { Db } from "@/lib/db";
+import { gameDayFor, seasonKey } from "@/lib/gameday";
 import { getDisplayCard, type CardWithStops } from "@/lib/cards";
 import { pickDistribution, pickEligibility, type PickEligibility } from "@/lib/picks";
 import { stepsToNextTier, tierFor } from "@/lib/scoring";
@@ -86,6 +87,8 @@ export async function publicCardForDay(db: Db, gameDay: string, now: Date): Prom
 }
 
 export interface MeStreakView {
+  /** Season (YYYY-MM) these values are for. */
+  season: string;
   streakSteps: number;
   tier: number;
   stepsToNextTier: number | null;
@@ -94,8 +97,19 @@ export interface MeStreakView {
   totalPoints: number;
 }
 
-export function streakView(u: Pick<User, "streakSteps" | "currentHitStreak" | "bestStreakSteps" | "totalPoints">): MeStreakView {
+/**
+ * The user's streak for the season containing `gameDay`. The cached values
+ * belong to `streakSeason`; if that is an earlier season, the user has not
+ * played this season yet and starts from zero.
+ */
+export function streakView(
+  user: Pick<User, "streakSteps" | "currentHitStreak" | "bestStreakSteps" | "totalPoints" | "streakSeason">,
+  gameDay: string,
+): MeStreakView {
+  const fresh = gameConfig.STREAK_RESETS_EACH_SEASON && user.streakSeason !== seasonKey(gameDay);
+  const u = fresh ? { streakSteps: 0, currentHitStreak: 0, bestStreakSteps: 0, totalPoints: 0 } : user;
   return {
+    season: seasonKey(gameDay),
     streakSteps: u.streakSteps,
     tier: tierFor(u.streakSteps),
     stepsToNextTier: stepsToNextTier(u.streakSteps),
@@ -143,7 +157,7 @@ export async function myCardState(db: Db, user: User, card: { id: string; gameDa
   return {
     pick: pickView(pick),
     eligibility,
-    streak: streakView(user),
+    streak: streakView(user, card?.gameDay ?? gameDayFor(new Date())),
     profileComplete: Boolean(user.displayName && user.dateOfBirth && user.region && user.ageConfirmedAt),
   };
 }

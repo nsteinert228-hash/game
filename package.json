@@ -20,6 +20,7 @@
     "simulate": "tsx scripts/simulate.ts",
     "backtest": "tsx scripts/backtest-pipeline.ts",
     "recompute-user": "tsx scripts/recompute-user.ts",
+    "make-admin": "tsx scripts/make-admin.ts",
     "fixtures:generate": "tsx scripts/make-fixtures.ts"
   },
   "dependencies": {

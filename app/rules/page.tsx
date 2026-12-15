@@ -60,6 +60,7 @@ export default function RulesPage() {
           Your streak tier goes up by one for every {c.STEPS_PER_TIER} streak steps, up to {c.MAX_TIER}x. Hits at 1x or 2x add one step;
           hits at 3x, 4x or 5x add two. A hit at 0.5x scores but leaves your steps where they are. A miss resets your steps to zero.
           {c.MISSED_DAY_RESETS_STREAK ? " Skipping a day also resets your streak." : " Skipping a day, or a voided card, changes nothing."}
+          {c.STREAK_RESETS_EACH_SEASON && " Every month is a new season: on the 1st, everyone's streak and points start again from zero."}
         </p>
         <ul className="grid grid-cols-5 gap-1 text-center text-xs">
           {tiers.map((t) => (
@@ -94,10 +95,11 @@ export default function RulesPage() {
         </p>
       </section>
       <section className="space-y-2">
-        <h2 className="text-lg font-semibold">Leaderboards and leagues</h2>
+        <h2 className="text-lg font-semibold">Seasons, leaderboards and leagues</h2>
         <p>
-          Leaderboards run weekly (Monday to Sunday, Eastern), by season and all time. A new season starts on the first of every month; your
-          streak carries over. Create a private league and share the invite
+          Each calendar month is a season and a competition of its own. The leaderboard ranks points scored this month; when the month
+          ends its standings are final, and everyone starts the next season level with no points and a 1x streak. Past seasons stay
+          viewable on the leaderboard. Create a private league and share the invite
           code to compete with friends.
         </p>
       </section>

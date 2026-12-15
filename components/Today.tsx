@@ -265,7 +265,7 @@ export function Today({ initial }: { initial: TodayData }) {
           Your streak tier: <strong className="text-text">{tierFor(streakSteps)}x</strong>
           {me.streak.stepsToNextTier != null && ` · ${me.streak.stepsToNextTier} step${me.streak.stepsToNextTier === 1 ? "" : "s"} to ${tierFor(streakSteps) + 1}x`}
           {" · "}
-          {me.streak.totalPoints.toLocaleString()} pts
+          {me.streak.totalPoints.toLocaleString()} pts this season
         </p>
       )}
       {me && !me.profileComplete && (
