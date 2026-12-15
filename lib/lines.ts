@@ -14,6 +14,8 @@ export interface PropLine {
   isMain?: boolean;
   /** Sportsbook identifier, when the feed returns several books. */
   book?: string;
+  /** When the feed last updated this price (ISO). */
+  updatedAt?: string;
 }
 
 export type StopSource = "feed" | "modelled" | "manual";

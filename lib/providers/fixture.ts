@@ -91,6 +91,11 @@ export class FixtureStore {
     return found;
   }
 
+  /** Every recorded call (used to merge stores). */
+  byKeyCalls(): RecordedCall[] {
+    return [...this.byKey.values()].flat();
+  }
+
   static fromDirectory(dir: string): FixtureStore {
     const store = new FixtureStore();
     if (!fs.existsSync(dir)) return store;
