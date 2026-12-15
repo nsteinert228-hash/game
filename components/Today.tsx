@@ -21,7 +21,22 @@ const PENDING_KEY = "but:pending-pick";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function Today({ initial }: { initial: TodayData }) {
+// Retry transient read failures only. Never replay a pick submission.
+async function readCard<T>(url: string, signal?: AbortSignal): Promise<T | undefined> {
+  for (const delay of [0, 1000, 4000]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (signal?.aborted) return;
+    try {
+      const res = await fetch(url, { signal, cache: "no-store" });
+      if (res.ok) return await res.json();
+      if (res.status < 500) return;
+    } catch {
+      if (signal?.aborted) return;
+    }
+  }
+}
+
+export function Today({ initial, initialPortrait }: { initial: TodayData; initialPortrait?: CardContext["portrait"] }) {
   const [data, setData] = useState<TodayData>(initial);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -39,13 +54,10 @@ export function Today({ initial }: { initial: TodayData }) {
   const latest = useRef(0);
   const refresh = useCallback(async () => {
     const id = ++latest.current;
-    try {
-      const res = await fetch("/api/cards/today", { cache: "no-store", credentials: "same-origin" });
-      if (!res.ok) return;
-      const next: TodayData = await res.json();
-      if (id === latest.current) setData(next);
-    } catch { /* Keep the previous card until the next refresh. */ }
-    finally { if (id === latest.current) setLoaded(true); }
+    const next = await readCard<TodayData>("/api/cards/today");
+    if (id !== latest.current) return;
+    if (next) setData(next);
+    setLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -84,18 +96,24 @@ export function Today({ initial }: { initial: TodayData }) {
   useEffect(() => {
     if (!card || card.sport !== "nba" || status === "void") return;
     const controller = new AbortController();
+    let pending = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
-      if (document.hidden) return;
-      try {
-        const res = await fetch("/api/cards/context", { signal: controller.signal, cache: "no-store" });
-        if (res.ok) setContext(await res.json());
-      } catch { /* Supplementary data is optional. */ }
-      finally { if (!controller.signal.aborted) setContextDone(card.id); }
+      if (document.hidden || pending) return;
+      clearTimeout(timer);
+      pending = true;
+      const next = await readCard<CardContext | null>("/api/cards/context", controller.signal);
+      pending = false;
+      if (controller.signal.aborted) return;
+      setContextDone(card.id);
+      if (next?.cardId === card.id) {
+        setContext(prev => ({ ...next, portrait: next.portrait ?? (prev?.cardId === card.id ? prev.portrait : null) }));
+      }
+      if (status === "locked" || next === undefined) timer = setTimeout(poll, 30000);
     };
     void poll();
-    const timer = status === "locked" ? setInterval(poll, 30000) : undefined;
     document.addEventListener("visibilitychange", poll);
-    return () => { controller.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
+    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", poll); };
   }, [card?.id, card?.sport, card?.status, status]);
 
   const rules = rulesForCard(card?.configVersion ?? gameConfig.CONFIG_VERSION);
@@ -189,7 +207,7 @@ export function Today({ initial }: { initial: TodayData }) {
           "Top tier" : `${filled} of ${rules.STEPS_PER_TIER} steps to ${tierNow+1}x`}</span></span>
         <a href="/leaderboard">{seasonMonth(streak.season)} · <strong data-testid="season-points">{streak.totalPoints.toLocaleString("en-US")}</strong> pts</a>
       </section>
-      <PlayerPoster key={card.id} card={card} portrait={current?.portrait} status={status!} lockMs={lockMs}/>
+      <PlayerPoster key={card.id} card={card} portrait={current?.portrait ?? (initial.card?.id === card.id ? initialPortrait : null)} status={status!} lockMs={lockMs}/>
       {!chart && !loadingChart && card.contextLine && <p className="mt-2 text-center text-sm text-muted">{card.contextLine}</p>}
 
       {status === "locked" && card.sport === "nba" && (

@@ -34,6 +34,8 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
     })),
     live: { value: 18, period: 2, clock: "2:45", final:false, checkedAt: new Date().toISOString() },
   }}));
+  // The first game-log read fails. The chart must recover without a reload.
+  await page.route("**/api/cards/context", route => route.fulfill({ status: 500 }), { times: 1 });
   // Landing: the card and slider are visible without signing in.
   const started = Date.now();
   // The server-rendered card may be up to 15 s stale; the client refetches at once.
