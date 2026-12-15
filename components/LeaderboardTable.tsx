@@ -2,10 +2,11 @@
 import { useEffect, useState } from "react";
 import type { LeaderboardPage } from "@/lib/leaderboard";
 
+// Seasons are calendar months.
+const seasonLabel = () => new Date().toLocaleString("en-US", { month: "long", timeZone: "America/New_York" }) + " Season";
 const TABS = [
   { id: "week", label: "This Week" },
-  { id: "month", label: "This Month" },
-  { id: "season", label: "Season" },
+  { id: "season", label: seasonLabel() },
   { id: "all", label: "All Time" },
 ] as const;
 
@@ -28,7 +29,7 @@ export function LeaderboardTable({ leagueId }: { leagueId?: string }) {
 
   return (
     <div>
-      <div role="tablist" aria-label="Period" className="mb-4 grid grid-cols-4 gap-1 rounded-2xl bg-panel p-1">
+      <div role="tablist" aria-label="Period" className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-panel p-1">
         {TABS.map((t) => (
           <button
             key={t.id}

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { pipelineConfig } from "@/config/pipeline";
 import { prisma } from "@/lib/db";
 import { generateCard, rankPlayers } from "@/lib/pipeline/generate";
 import { etTimeOnGameDay } from "@/lib/gameday";
@@ -26,7 +27,7 @@ describe("choosing the game", () => {
     expect(await prisma.auditLog.count({ where: { actorId: "system", action: "card.publish" } })).toBe(1);
   });
 
-  it("widens to any start time, then to soccer", async () => {
+  it("widens to any start time when there is no primetime game", async () => {
     const clock = new TestClock(at(8));
     const early = nbaGame(DAY, 14, "Early Hawks", "Day Bulls");
     const { providers } = makeProviders([early], clock);
@@ -35,7 +36,19 @@ describe("choosing the game", () => {
     expect(r.status).toBe("published");
   });
 
+  it("only considers the leagues enabled in config (NFL and NBA by default)", async () => {
+    const clock = new TestClock(at(9));
+    const { providers } = makeProviders([nhlGame(DAY, 19, "Ice Wolves", "Frost Bears"), nbaGame(DAY, 13, "Early Hawks", "Day Bulls")], clock);
+    const r = await generateCard({ now: clock.now(), providers });
+    expect(r.card!.sport).toBe("nba");
+    expect(r.trace.candidates.every((c) => c.sport === "nba")).toBe(true);
+  });
+
   it("applies the standalone and rotation scores", async () => {
+    // Rotation needs a second league: enable NHL for this test only.
+    const enabled = [...pipelineConfig.US_SPORTS];
+    pipelineConfig.US_SPORTS.splice(0, enabled.length, "nfl", "nba", "nhl");
+    onTestFinished(() => void pipelineConfig.US_SPORTS.splice(0, pipelineConfig.US_SPORTS.length, ...enabled));
     // Three NBA games overlap; one NHL game stands alone. Previous 3 cards were NBA.
     for (const [i, d] of ["2026-11-07", "2026-11-08", "2026-11-09"].entries()) {
       const c = await makeCard(d, etTimeOnGameDay(d, 19), { sport: "nba", homeTeam: `X${i}`, awayTeam: `Y${i}` });

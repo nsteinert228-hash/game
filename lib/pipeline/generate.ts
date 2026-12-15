@@ -120,6 +120,7 @@ export async function findCandidates(
   });
   if (inWindow.length) return { tier: "primetime", games: inWindow, all: us };
   if (us.length) return { tier: "any_time", games: us, all: us };
+  if (!P.SOCCER_LEAGUES.length) return { tier: "none", games: [], all: [] };
   const soccer = (await scheduleFor(providers, ["soccer"], gameDay)).filter((g) => P.SOCCER_LEAGUES.includes(g.league.toUpperCase()));
   if (soccer.length) return { tier: "soccer", games: soccer, all: soccer };
   return { tier: "none", games: [], all: [] };

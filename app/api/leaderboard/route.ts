@@ -8,7 +8,8 @@ import { queryLeaderboard } from "@/lib/leaderboard";
 import { currentUser } from "@/lib/session";
 
 const Q = z.object({
-  period: z.enum(["week", "month", "season", "all"]).default("week"),
+  // "month" is accepted as an alias: seasons are calendar months.
+  period: z.preprocess((v) => (v === "month" ? "season" : v), z.enum(["week", "season", "all"]).default("week")),
   leagueId: z.string().uuid().optional(),
   page: z.coerce.number().int().min(1).default(1),
 });

@@ -96,7 +96,8 @@ export default function RulesPage() {
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Leaderboards and leagues</h2>
         <p>
-          Leaderboards run weekly (Monday to Sunday, Eastern), monthly, by season and all time. Create a private league and share the invite
+          Leaderboards run weekly (Monday to Sunday, Eastern), by season and all time. A new season starts on the first of every month; your
+          streak carries over. Create a private league and share the invite
           code to compete with friends.
         </p>
       </section>

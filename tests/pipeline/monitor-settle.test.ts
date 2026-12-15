@@ -252,6 +252,7 @@ describe("job runner", () => {
     }
     const card = await prisma.card.findFirstOrThrow({ where: { gameDay: DAY } });
     expect(card.status).toBe("settled");
-    expect(await prisma.leaderboardEntry.count({ where: { userId: user.id } })).toBe(4);
+    // week, season (calendar month) and all time
+    expect(await prisma.leaderboardEntry.count({ where: { userId: user.id } })).toBe(3);
   });
 });

@@ -69,7 +69,7 @@ npm run build && npm run test:e2e   # Playwright; uses a dailypick_e2e database
 
 Results at the time of writing:
 - Simulation: always-1x 10,279; always-5x 9,116; always-0.5x 8,548. The best strategy (build to tier 2 at 1x, then hold at 0.5x) is +3.2%.
-- Backtest on 40 synthetic days: 38 cards (2 days have no games). Hit rates: 0.5x 87%, 1x 45%, 2x 16%, 3x 16%, 4x 6%, 5x 9%. That sample is small and synthetic; recalibrate on recorded real data.
+- Backtest on 40 synthetic days with only NFL and NBA enabled: 29 cards (15 NBA, 14 NFL). All 11 days without a card fall before the NBA season starts, on days with no NFL game. 40% of stops were modelled. Hit rates: 0.5x 70%, 1x 41%, 2x 22%, 3x 16%, 4x 6%, 5x 11%. That sample is small and synthetic; recalibrate on recorded real data.
 
 Set `PW_CHROMIUM_PATH` to use an already-installed Chromium for the E2E suite.
 
@@ -79,18 +79,32 @@ Set `PW_CHROMIUM_PATH` to use an already-installed Chromium for the E2E suite.
 2. **Vercel**: import the repo and set the env vars from `.env.example`. `vercel.json` schedules the cron jobs, and Vercel sends `CRON_SECRET` automatically. Locking runs every minute, which needs a paid Vercel plan; elsewhere, call `/api/cron/*` from any scheduler.
 3. **Auth**: set `AUTH_SECRET`. For Google sign-in, create an OAuth client with redirect `https://<domain>/api/auth/callback/google` and set `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET`.
 4. **Email**: set `SMTP_URL`, `EMAIL_FROM` and `EMAIL_TRANSPORT=smtp`.
-5. **Data**: set `DATA_PROVIDER=balldontlie` and `BALLDONTLIE_API_KEY`. Props and odds need the GOAT tier for each league you use. Read `docs/balldontlie-checks.md` first.
+5. **Data**: set `DATA_PROVIDER=balldontlie` and `BALLDONTLIE_API_KEY`. Props and odds need the GOAT tier for each league, about $40/league/month. Only **NFL and NBA** are enabled (`US_SPORTS` in `config/pipeline.ts`), so subscribe to those two. Read `docs/balldontlie-checks.md` first.
 6. **Alerts**: set `ALERT_EMAILS` and/or `ALERT_WEBHOOK_URL` (Slack-compatible). Admin users also receive alert emails.
 7. Never set `ENABLE_DEV_OUTBOX` or `DISABLE_RATE_LIMITS` in production.
 
-## Open questions (not decided in code)
+## Decisions
 
-Spec section 15 says to ask rather than guess on these, so they are placeholders and are marked as such in config:
+- Name: **Daily Pick**.
+- Seasons are **calendar months**: a new season starts on the 1st of every month (Eastern game days). The season board replaces the separate monthly board. Streaks carry over between seasons.
+- Missed days are free: skipping a day never costs a streak (`MISSED_DAY_RESETS_STREAK: false`).
+- Leagues: **NFL and NBA only**, to keep data costs down. Add `"nhl"`, `"mlb"` or soccer leagues in `config/pipeline.ts` after subscribing.
 
-- Product name and domain. "Daily Pick" is used throughout.
-- Season boundaries. `SEASON_START_MM_DD` is a calendar-year placeholder.
+### Calendar gaps with NFL + NBA only
+
+The NBA runs from late October to mid-June; the NFL from early September to early February, with games mainly on Thursday, Sunday and Monday. In practice:
+
+- From about mid-June to early September, there are no games and **no card**.
+- From September to late October, cards appear on NFL days only.
+
+On those days the app shows "No card today", and the 11:00 ET no-card alert fires. Mute it by pausing automation for the off-season in the admin console.
+
+## Still open
+
+Spec section 15 says to ask rather than guess on these, so they are placeholders:
+
+- Domain.
 - Selection weights. All weights are 1; rotation penalties are 0.5.
-- Missed-day cost. `MISSED_DAY_RESETS_STREAK` is false, so a missed day changes nothing, as the spec's scoring rules state.
 - Minimum age and allowed regions. `lib/eligibility.ts` lets everyone in; onboarding still collects date of birth and region and requires the 18+ checkbox.
 - The balldontlie questions in `docs/balldontlie-checks.md`.
 

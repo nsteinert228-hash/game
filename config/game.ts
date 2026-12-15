@@ -60,15 +60,11 @@ export interface GameConfig {
   STEPS_PER_TIER: number;
   MAX_TIER: number;
   MAX_CONSECUTIVE_SAFE: number;
+  /** Decided: skipping a day (no pick) never costs a streak. */
   MISSED_DAY_RESETS_STREAK: boolean;
   GAME_DAY_TIMEZONE: string;
   GAME_DAY_ROLLOVER_HOUR: number;
   SETTLE_DELAY_MINUTES: number;
-  /**
-   * Season leaderboard boundary as "MM-DD": the season starting on this date
-   * each year. Open question (spec 15.3); default is the calendar year.
-   */
-  SEASON_START_MM_DD: string;
   /**
    * A posted line is used as-is when its fair probability is within this
    * distance of a stop's target; otherwise neighbouring lines are interpolated.
@@ -101,7 +97,6 @@ export const gameConfig: GameConfig = {
   GAME_DAY_TIMEZONE: "America/New_York",
   GAME_DAY_ROLLOVER_HOUR: 5,
   SETTLE_DELAY_MINUTES: 60,
-  SEASON_START_MM_DD: "01-01",
   LINE_MATCH_TOLERANCE: 0.03,
   POISSON_MAX_MEAN: 10,
   STAT_STDDEV: {

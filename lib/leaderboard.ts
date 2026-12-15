@@ -2,17 +2,19 @@
  * Leaderboards (spec 4.3, 7). LeaderboardEntry rows are rebuilt from picks
  * and are never the source of truth.
  */
-import { gameConfig } from "@/config/game";
 import { prisma } from "@/lib/db";
 import { isoWeekKey, monthKey } from "@/lib/gameday";
 import { tierFor } from "@/lib/scoring";
 import type { LeaderboardPeriod } from "@prisma/client";
 
-export const PERIODS: LeaderboardPeriod[] = ["week", "month", "season", "all"];
+/**
+ * Seasons are calendar months (game days, Eastern), so the separate "month"
+ * board would duplicate the season board and is not built.
+ */
+export const PERIODS: LeaderboardPeriod[] = ["week", "season", "all"];
 
 export function seasonKey(gameDay: string): string {
-  const year = Number(gameDay.slice(0, 4));
-  return gameDay.slice(5) >= gameConfig.SEASON_START_MM_DD ? String(year) : String(year - 1);
+  return monthKey(gameDay);
 }
 
 export function periodKeyFor(period: LeaderboardPeriod, gameDay: string): string {

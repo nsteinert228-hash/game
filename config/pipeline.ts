@@ -81,8 +81,11 @@ export const pipelineConfig: PipelineConfig = {
   GENERATE_START_HOUR_ET: 6,
   PRIMETIME_START_HOUR_ET: 18,
   PRIMETIME_END_HOUR_ET: 22.5,
-  US_SPORTS: ["nfl", "nba", "nhl", "mlb"],
-  SOCCER_LEAGUES: ["EPL", "LALIGA", "SERIEA", "BUNDESLIGA", "LIGUE1", "UCL", "UEL"],
+  // Each balldontlie league is a separate paid subscription (props/odds need
+  // the GOAT tier, about $40/league/month). Start with NFL and NBA only; add
+  // "nhl"/"mlb" here, or soccer leagues below, once subscribed.
+  US_SPORTS: ["nfl", "nba"],
+  SOCCER_LEAGUES: [],
   WEIGHTS: {
     nationalBroadcast: 1,
     standalone: 1,
