@@ -1,0 +1,411 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  player
+  admin
+}
+
+enum Sport {
+  nba
+  nfl
+  nhl
+  mlb
+  soccer
+}
+
+enum CardStatus {
+  draft
+  open
+  locked
+  settled
+  void
+}
+
+enum StopSource {
+  feed
+  modelled
+  manual
+}
+
+enum PickResult {
+  pending
+  hit
+  miss
+  void
+}
+
+enum LeaderboardPeriod {
+  week
+  month
+  season
+  all
+}
+
+enum JobOutcome {
+  running
+  success
+  skipped
+  failed
+}
+
+// ---------------------------------------------------------------------------
+// Users and auth (Auth.js tables: Account, Session, VerificationToken)
+
+model User {
+  id                   String    @id @default(uuid()) @db.Uuid
+  email                String    @unique
+  emailVerified        DateTime?
+  name                 String?
+  image                String?
+  displayName          String?   @unique
+  dateOfBirth          DateTime? @db.Date
+  region               String?
+  ageConfirmedAt       DateTime?
+  role                 Role      @default(player)
+  streakSteps          Int       @default(0)
+  currentHitStreak     Int       @default(0)
+  bestStreakSteps      Int       @default(0)
+  consecutiveSafePicks Int       @default(0)
+  totalPoints          Int       @default(0)
+  notificationPrefs    Json      @default("{\"reminderEmail\":false,\"resultEmail\":false}")
+  deletedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  picks         Pick[]
+  pickRevisions PickRevision[]
+  leagues       LeagueMember[]
+  ownedLeagues  League[]
+  leaderboard   LeaderboardEntry[]
+}
+
+model Account {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique
+  userId       String   @db.Uuid
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@unique([identifier, token])
+}
+
+// ---------------------------------------------------------------------------
+// Cards
+
+model Card {
+  id               String     @id @default(uuid()) @db.Uuid
+  /// Game day "YYYY-MM-DD" (America/New_York, 05:00 rollover). Unique among non-void cards (partial index in migration).
+  gameDay          String
+  sport            Sport
+  league           String?
+  externalGameId   String?
+  homeTeam         String
+  awayTeam         String
+  startsAt         DateTime
+  playerName       String
+  externalPlayerId String?
+  playerTeam       String
+  statType         String
+  contextLine      String?
+  status           CardStatus @default(draft)
+  finalStatValue   Float?
+  voidReason       String?
+  oddsSnapshot     Json?
+  selectionTrace   Json?
+  feedLineCount    Int?
+  /// "system" or an admin user id
+  createdBy        String
+  replacesCardId   String?    @db.Uuid
+  configVersion    String
+  publishedAt      DateTime?
+  lockedAt         DateTime?
+  settledAt        DateTime?
+  /// Settlement bookkeeping (3A.5): first time the feed reported final, last fetched value, hold time.
+  finalSeenAt      DateTime?
+  settlementProbe  Json?
+  heldAt           DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  stops       CardStop[]
+  picks       Pick[]
+  replaces    Card?      @relation("Replacement", fields: [replacesCardId], references: [id])
+  replacedBy  Card[]     @relation("Replacement")
+
+  @@index([gameDay])
+  @@index([status])
+}
+
+model CardStop {
+  id                String     @id @default(uuid()) @db.Uuid
+  cardId            String     @db.Uuid
+  multiplier        Float
+  line              Float
+  fairProbability   Float?
+  targetProbability Float?
+  source            StopSource
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  card    Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  picks   Pick[]
+  outcome StopOutcome?
+
+  @@unique([cardId, multiplier])
+}
+
+model StopOutcome {
+  id         String   @id @default(uuid()) @db.Uuid
+  cardStopId String   @unique @db.Uuid
+  hit        Boolean
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  cardStop CardStop @relation(fields: [cardStopId], references: [id], onDelete: Cascade)
+}
+
+model CardPin {
+  id               String   @id @default(uuid()) @db.Uuid
+  gameDay          String   @unique
+  sport            Sport
+  externalGameId   String
+  externalPlayerId String
+  statType         String
+  createdBy        String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Picks
+
+model Pick {
+  id                String     @id @default(uuid()) @db.Uuid
+  userId            String     @db.Uuid
+  cardId            String     @db.Uuid
+  cardStopId        String     @db.Uuid
+  submittedAt       DateTime
+  result            PickResult @default(pending)
+  tierAtPick        Int?
+  pointsAwarded     Int?
+  streakStepsBefore Int?
+  streakStepsAfter  Int?
+  configVersion     String?
+  settledAt         DateTime?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card     Card           @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  cardStop CardStop       @relation(fields: [cardStopId], references: [id])
+  revisions PickRevision[]
+
+  @@unique([userId, cardId])
+  @@index([cardId])
+}
+
+/// Append-only log of every pick submission and change.
+model PickRevision {
+  id          String   @id @default(uuid()) @db.Uuid
+  pickId      String   @db.Uuid
+  userId      String   @db.Uuid
+  cardId      String   @db.Uuid
+  cardStopId  String   @db.Uuid
+  submittedAt DateTime
+  ipHash      String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  pick Pick @relation(fields: [pickId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Competition
+
+model League {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  inviteCode String   @unique
+  ownerId    String   @db.Uuid
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  owner   User           @relation(fields: [ownerId], references: [id])
+  members LeagueMember[]
+}
+
+model LeagueMember {
+  id        String   @id @default(uuid()) @db.Uuid
+  leagueId  String   @db.Uuid
+  userId    String   @db.Uuid
+  joinedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  league League @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([leagueId, userId])
+  @@index([userId])
+}
+
+/// Derived from picks; never the source of truth.
+model LeaderboardEntry {
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @db.Uuid
+  period    LeaderboardPeriod
+  periodKey String
+  points    Int
+  hits      Int
+  picks     Int
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, period, periodKey])
+  @@index([period, periodKey, points])
+}
+
+// ---------------------------------------------------------------------------
+// Operations
+
+/// Append-only.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// "system" or a user id
+  actorId    String
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model JobRun {
+  id         String     @id @default(uuid()) @db.Uuid
+  job        String
+  startedAt  DateTime
+  finishedAt DateTime?
+  outcome    JobOutcome
+  error      String?
+  details    Json?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([job, startedAt])
+}
+
+/// Lease-based lock so two runs of a job cannot overlap.
+model JobLock {
+  job         String   @id
+  lockedUntil DateTime
+  holder      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Automation pause flags: scope "global" or a game day.
+model AutomationPause {
+  id        String   @id @default(uuid()) @db.Uuid
+  scope     String   @unique
+  reason    String?
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Alert {
+  id        String   @id @default(uuid()) @db.Uuid
+  dedupeKey String   @unique
+  kind      String
+  message   String
+  details   Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Provider error tracking for the "errors for more than 30 minutes" alert.
+model ProviderHealth {
+  provider       String    @id
+  firstErrorAt   DateTime?
+  lastErrorAt    DateTime?
+  lastSuccessAt  DateTime?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model NotificationLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  kind      String
+  cardId    String   @db.Uuid
+  channel   String   @default("email")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, kind, cardId, channel])
+}
+
+model RateLimit {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String
+  windowStart DateTime
+  count       Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([key, windowStart])
+}
