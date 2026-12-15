@@ -1,6 +1,6 @@
-# Daily Pick
+# Ball Up Top
 
-One card a day: one player, one stat, a six-stop slider of overs. Built from *Daily Pick: Web App Spec (v1)*.
+One card a day: one player, one stat, a six-stop slider of overs. Live at https://www.balluptop.run.
 
 Next.js (App Router) · Prisma/Postgres · Auth.js (email magic link + Google) · Tailwind · Zod · Vitest · Playwright.
 
@@ -52,27 +52,28 @@ curl -H "Authorization: Bearer $CRON_SECRET" localhost:3000/api/cron/generate-ca
 | `lib/settlement.ts`, `lib/recompute.ts` | Idempotent settlement; full-history recompute used by re-settles and the script. |
 | `app/` | Pages and API routes (`/api/...`, spec section 8). |
 | `prisma/` | Schema and migrations (includes a partial unique index: one live card per day; append-only audit/revision tables). |
+| `lib/logo.ts`, `public/logo*.svg`, `public/wordmark.svg` | The logo (the "b" with the ball up top) and wordmark as vector outlines. |
 
 ## Tests and scripts
 
 ```bash
-npm test                 # unit + pipeline + integration (needs a dailypick_test database)
+npm test                 # unit + pipeline + integration (needs a balluptop_test database)
 ```
 
 ```bash
-npm run build && npm run test:e2e   # Playwright; uses a dailypick_e2e database
+npm run build && npm run test:e2e   # Playwright; uses a balluptop_e2e database
 ```
 
-- `npm run simulate`: 20k players × 180 days of strategy simulation. Fails if any strategy beats always-1x by more than 10%.
+- `npm run simulate`: 20k players × 180 days of strategy simulation. Fails if any strategy beats always taking the 100 stop by more than 10%.
 - `npm run backtest`: generates and settles a card for each fixture day in `fixtures/backtest` and reports hit rate by stop.
 - `npm run recompute-user -- <userId> | --all | --check`: rebuilds scores from pick history. `--check` only reports differences.
 - `npm run make-admin -- you@example.com`: gives an existing account the admin role.
 
 Results at the time of writing:
-- Simulation, mean points per 30-card season with monthly streak resets: always-1x 1,693; always-5x 1,518; always-0.5x 1,404. The best strategy (build to tier 2 at 1x, then hold at 0.5x) is +2.5%. Riskier stops have the higher 99th percentile (always-5x 2,417 vs always-1x 2,233), so they're how you top a busy month.
-- Backtest on 40 synthetic days with only NFL and NBA enabled: 29 cards (15 NBA, 14 NFL). All 11 days without a card fall before the NBA season starts, on days with no NFL game. 40% of stops were modelled. Hit rates: 0.5x 70%, 1x 41%, 2x 22%, 3x 16%, 4x 6%, 5x 11%. That sample is small and synthetic; recalibrate on recorded real data.
+- Simulation (rules 2026.2), mean points per 30-card season with monthly resets: always the 100 stop 1,693; always 500, 1,504; always 50, 1,404. The best strategy (build to tier 2 at 100, then hold at 50) is +2.5%. The top stops have the higher 99th percentile (always 500: 2,333; always 100: 2,233).
+- Backtest on 40 synthetic days with only NFL and NBA enabled: 29 cards (15 NBA, 14 NFL). All 11 days without a card fall before the NBA season starts, on days with no NFL game. 40% of stops were modelled. Hit rates by stop: 50: 70%, 100: 41%, 200: 22%, 300: 16%, 400: 6%, 500: 11%. That sample is small and synthetic; recalibrate on recorded real data.
 
-Set `PW_CHROMIUM_PATH` to use an already-installed Chromium for the E2E suite.
+Set `PW_CHROMIUM_PATH` to use an already-installed Chromium for the E2E suite. `E2E_SHOTS=<dir>` saves a screenshot of every screen (`E2E_COLOR_SCHEME=dark` for the dark theme).
 
 ## Deploying
 
@@ -80,9 +81,12 @@ Follow **[docs/SETUP.md](docs/SETUP.md)**, a step-by-step guide covering domain,
 
 ## Decisions
 
-- Name: **Daily Pick**.
-- Seasons are **calendar months**, and each is its own competition. On the 1st (Eastern game days), everyone's streak, points and parking-rule count start from zero. The only leaderboard is the current month; past months stay viewable as final standings. There are no weekly or all-time boards.
-- Missed days are free: skipping a day never costs a streak (`MISSED_DAY_RESETS_STREAK: false`).
+- Name: **Ball Up Top**.
+- The six stops are shown as what they are worth: **50, 100, 200, 300, 400 and 500 points**. A hit scores that × your **streak tier** (1x to 5x), which is the only multiplier players see. In the code and database a stop is still a `multiplier` (0.5 to 5) of `BASE_POINTS`.
+- Steps: every hit at 100 to 500 is **one step**; 3 steps raise the streak tier. A hit at 50 scores but gives no step. A miss takes the steps back to 0. The 50 stop can be taken at most twice in a row.
+- A player can **sit a card out** (and change their mind until the game starts). Sitting out, or not picking at all, changes nothing: no points, no step, and the tier stays (`MISSED_DAY_RESETS_STREAK: false`).
+- **One public leaderboard.** There are no private leagues.
+- Seasons are **calendar months**, and each is its own competition. On the 1st (Eastern game days), everyone's tier, steps, points and the count for the 50-stop rule start from zero. The only leaderboard is the current month; past months stay viewable as final standings. There are no weekly or all-time boards.
 - Leagues: **NBA only** in production (the only GOAT subscription). NFL support is built and tested; enable it with `"nfl"` in `US_SPORTS`. Add `"nhl"`, `"mlb"` or soccer leagues in `config/pipeline.ts` after subscribing.
 
 ### Calendar gaps with NFL + NBA only
@@ -96,9 +100,8 @@ On those days the app shows "No card today", and the 11:00 ET no-card alert fire
 
 ## Still open
 
-Spec section 15 says to ask rather than guess on these, so they are placeholders:
+These are still placeholders:
 
-- Domain.
 - Selection weights. All weights are 1; rotation penalties are 0.5.
 - Minimum age and allowed regions. `lib/eligibility.ts` lets everyone in; onboarding still collects date of birth and region and requires the 18+ checkbox.
 - The balldontlie questions in `docs/balldontlie-checks.md`.

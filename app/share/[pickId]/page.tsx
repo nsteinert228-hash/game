@@ -8,34 +8,46 @@ type Params = { params: Promise<{ pickId: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const s = await loadShare((await params).pickId);
-  if (!s) return { title: "Daily Pick" };
-  const title = `${s.displayName}: ${s.playerName} ${s.statLine} at ${s.multiplier}`;
-  return { title, openGraph: { title, description: "One pick a day. Build your streak." }, twitter: { card: "summary_large_image", title } };
+  if (!s) return { title: "Ball Up Top" };
+  const title = `${s.displayName}: ${s.playerName} ${s.statLine} for ${s.worth}`;
+  return { title, openGraph: { title, description: "One player. One line. One pick a day." }, twitter: { card: "summary_large_image", title } };
 }
 
-const RESULT: Record<string, string> = { hit: "HIT", miss: "MISS", void: "VOID", pending: "LOCKED IN" };
+const RESULT: Record<string, string> = { hit: "Hit", miss: "Miss", void: "Void", pending: "Locked in" };
 
 export default async function SharePage({ params }: Params) {
   const s = await loadShare((await params).pickId);
   if (!s) notFound();
-  const color = s.result === "hit" ? "text-hit" : s.result === "miss" ? "text-miss" : "text-accent";
+  const color = s.result === "hit" ? "text-hit" : s.result === "miss" ? "text-miss" : "text-text";
   return (
-    <div className="mt-6 space-y-4">
-      <article className="rounded-3xl border border-line bg-panel p-6 text-center">
-        <div className="text-xs uppercase tracking-widest text-muted">
+    <div className="animate-rise mt-6 space-y-3">
+      <article className="rounded-3xl border border-line bg-panel p-7">
+        <div className="eyebrow">
           {s.displayName} · {s.gameDay}
         </div>
-        <div className="mt-3 font-display text-3xl">{s.playerName}</div>
-        <div className="text-muted">{s.matchup}</div>
-        <div className="mt-4 text-xl">{s.statLine}</div>
-        <div className="font-display text-6xl text-accent">{s.multiplier}</div>
-        <div className={`mt-4 font-display text-4xl ${color}`}>{RESULT[s.result]}</div>
-        {s.finalStatValue != null && <div className="text-muted">Final: {s.finalStatValue}</div>}
-        {s.points != null && s.points > 0 && <div className="mt-1 text-lg">+{s.points} points</div>}
-        <div className="mt-2 text-sm text-muted">Streak tier {s.tier}x</div>
+        <div className="mt-4 font-display text-4xl leading-none font-semibold tracking-[-0.035em]">{s.playerName}</div>
+        <div className="mt-2 text-sm text-muted">{s.matchup}</div>
+        <div className="mt-7 flex items-end justify-between gap-4 border-t border-line pt-5">
+          <div>
+            <div className="eyebrow">Pick</div>
+            <div className="mt-1 text-lg font-medium">{s.statLine}</div>
+          </div>
+          <div className="text-right">
+            <div className="eyebrow">Worth</div>
+            <div className="mt-1 font-display text-5xl leading-[0.9] font-semibold tracking-[-0.04em] text-accent tabular">{s.worth}</div>
+          </div>
+        </div>
+        <div className={`mt-6 font-display text-6xl leading-none font-semibold tracking-[-0.04em] ${color}`}>{RESULT[s.result]}</div>
+        <div className="mt-3 text-sm text-muted">
+          {s.finalStatValue != null && <>Final {s.finalStatValue} · </>}
+          {s.points != null && s.points > 0 && <>+{s.points.toLocaleString("en-US")} points · </>}
+          Streak tier {s.tier}x
+        </div>
       </article>
-      <ShareButton url={appUrl(`/share/${s.pickId}`)} text={`${s.playerName} ${s.statLine} at ${s.multiplier}: ${RESULT[s.result]}`} className="w-full" />
-      <a href="/" className="block rounded-xl bg-accent py-3 text-center font-bold text-accent-ink">Make today&apos;s pick</a>
+      <ShareButton url={appUrl(`/share/${s.pickId}`)} text={`${s.playerName} ${s.statLine} for ${s.worth}: ${RESULT[s.result]}`} className="w-full" />
+      <a href="/" className="btn btn-solid w-full">
+        Make today&apos;s pick
+      </a>
     </div>
   );
 }

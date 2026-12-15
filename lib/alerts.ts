@@ -35,7 +35,7 @@ export async function raiseAlert(kind: AlertKind, dedupeKey: string, message: st
   const admins = await prisma.user.findMany({ where: { role: "admin", deletedAt: null }, select: { email: true } });
   for (const a of admins) recipients.add(a.email);
   await Promise.allSettled(
-    [...recipients].map((to) => sendEmail({ to, subject: `[Daily Pick] ${kind.replace(/_/g, " ")}`, text: message })),
+    [...recipients].map((to) => sendEmail({ to, subject: `[Ball Up Top] ${kind.replace(/_/g, " ")}`, text: message })),
   );
 
   const url = process.env.ALERT_WEBHOOK_URL;

@@ -48,7 +48,7 @@ export function PipelineClient() {
         <h2 className="mb-2 font-semibold">Today&apos;s card</h2>
         {live ? (
           <div className="text-sm">
-            <a href={`/admin/cards/${live.id}`} className="text-accent underline">
+            <a href={`/admin/cards/${live.id}`} className="text-accent-strong underline">
               {live.playerName} · {live.statType} · {live.awayTeam} @ {live.homeTeam}
             </a>
             <div className="text-muted">

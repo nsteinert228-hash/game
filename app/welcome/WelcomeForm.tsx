@@ -30,13 +30,13 @@ export function WelcomeForm({ next, initial }: { next: string; initial: { displa
     window.location.href = next;
   }
 
-  const input = "mt-1 block w-full rounded-xl border border-line bg-panel px-4 py-3 text-base";
+  const input = "field mt-2";
   return (
-    <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
-      <h1 className="font-display text-3xl">Almost there</h1>
-      <p className="text-muted">Pick a display name for the leaderboards. Date of birth and location are private.</p>
+    <form onSubmit={submit} className="animate-rise mt-8 space-y-5" noValidate>
+      <h1 className="font-display text-4xl font-semibold tracking-[-0.03em]">Almost there</h1>
+      <p className="text-muted">Choose the name shown on the leaderboard. Your date of birth and location stay private.</p>
       <label className="block">
-        <span className="text-sm font-semibold">Display name</span>
+        <span className="eyebrow">Display name</span>
         <input
           className={input}
           required
@@ -48,12 +48,12 @@ export function WelcomeForm({ next, initial }: { next: string; initial: { displa
           onChange={(e) => setForm({ ...form, displayName: e.target.value })}
           aria-describedby="dn-help"
         />
-        <span id="dn-help" className="text-xs text-muted">
+        <span id="dn-help" className="mt-1 block text-xs text-muted">
           3–20 characters: letters, numbers, dot, dash, underscore.
         </span>
       </label>
       <label className="block">
-        <span className="text-sm font-semibold">Date of birth</span>
+        <span className="eyebrow">Date of birth</span>
         <input
           className={input}
           type="date"
@@ -65,7 +65,7 @@ export function WelcomeForm({ next, initial }: { next: string; initial: { displa
         />
       </label>
       <label className="block">
-        <span className="text-sm font-semibold">State or country</span>
+        <span className="eyebrow">State or country</span>
         <select className={input} required value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })}>
           <option value="">Choose…</option>
           <optgroup label="United States">
@@ -84,21 +84,21 @@ export function WelcomeForm({ next, initial }: { next: string; initial: { displa
           </optgroup>
         </select>
       </label>
-      <label className="flex items-start gap-3 rounded-xl border border-line bg-panel p-3">
+      <label className="flex items-start gap-3 border-y border-line py-4">
         <input
           type="checkbox"
-          className="mt-1 h-5 w-5 accent-[#c8f53b]"
+          className="mt-0.5 h-5 w-5 accent-[var(--color-text)]"
           checked={form.ageConfirmed}
           onChange={(e) => setForm({ ...form, ageConfirmed: e.target.checked })}
         />
         <span className="text-sm">I confirm I am 18 or older.</span>
       </label>
       {error && (
-        <p role="alert" className="rounded-xl bg-miss/15 px-3 py-2 text-sm text-miss">
+        <p role="alert" className="rounded-xl bg-miss/10 px-3 py-2 text-sm text-miss">
           {error}
         </p>
       )}
-      <button type="submit" disabled={busy} className="w-full rounded-2xl bg-accent px-5 py-4 text-lg font-bold text-accent-ink disabled:opacity-50">
+      <button type="submit" disabled={busy} className="btn btn-solid w-full text-lg">
         {busy ? "Saving…" : "Start playing"}
       </button>
     </form>

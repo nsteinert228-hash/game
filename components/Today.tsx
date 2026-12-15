@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { gameConfig } from "@/config/game";
-import { previewPick, tierFor } from "@/lib/scoring";
+import { gameConfig, stopPoints } from "@/config/game";
+import { previewPick } from "@/lib/scoring";
 import type { CardView, MyCardState } from "@/lib/views";
 import { Slider } from "./Slider";
 import { formatCountdown, LocalTime, useNow } from "./Countdown";
 import { ShareButton } from "./ShareButton";
+import { SeasonStatus, emptyStreak } from "./SeasonStatus";
 
 interface TodayData {
   gameDay: string;
@@ -13,15 +14,17 @@ interface TodayData {
   me: MyCardState | null;
 }
 
-const PENDING_KEY = "dp:pending-pick";
+const PENDING_KEY = "but:pending-pick";
 const SPORT_LABEL: Record<string, string> = { nba: "NBA", nfl: "NFL", nhl: "NHL", mlb: "MLB", soccer: "Soccer" };
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function Today({ initial }: { initial: TodayData }) {
   const [data, setData] = useState<TodayData>(initial);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"pick" | "sit" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const now = useNow(1000);
 
@@ -61,216 +64,262 @@ export function Today({ initial }: { initial: TodayData }) {
     if (card?.status === "open" && lockMs <= 0 && lockMs > -1500) void refresh();
   }, [card?.status, lockMs, refresh]);
 
+  const streak = me?.streak ?? emptyStreak(data.gameDay.slice(0, 7));
+  const streakSteps = streak.streakSteps;
   const safeStop = card?.stops.find((s) => gameConfig.STOPS.find((c) => c.multiplier === s.multiplier)?.isSafe);
   const disabledIds = me?.eligibility.safeStopDisabled && safeStop ? [safeStop.id] : [];
   const selectedStop = card?.stops.find((s) => s.id === selected) ?? null;
   const pickedStop = card?.stops.find((s) => s.id === me?.pick?.cardStopId) ?? null;
-  const streakSteps = me?.streak.streakSteps ?? 0;
   const preview = useMemo(() => (selectedStop ? previewPick({ streakSteps }, selectedStop.multiplier) : null), [selectedStop, streakSteps]);
+  const canPlay = Boolean(me?.profileComplete);
 
-  async function submit() {
-    if (!card || !selected) return;
+  async function put(body: object, kind: "pick" | "sit") {
     setError(null);
-    if (!me) {
-      localStorage.setItem(PENDING_KEY, JSON.stringify({ cardId: card.id, stopId: selected }));
-      window.location.href = `/signin?callbackUrl=${encodeURIComponent("/")}`;
-      return;
-    }
-    if (!me.profileComplete) {
-      localStorage.setItem(PENDING_KEY, JSON.stringify({ cardId: card.id, stopId: selected }));
-      window.location.href = `/welcome?next=${encodeURIComponent("/")}`;
-      return;
-    }
-    setBusy(true);
+    setBusy(kind);
     try {
-      const res = await fetch("/api/picks", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cardId: card.id, cardStopId: selected }),
-      });
+      const res = await fetch("/api/picks", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error?.message ?? "Could not save your pick");
+        setError(json.error?.message ?? "Could not save that");
         if (json.error?.code === "card_locked") await refresh();
         return;
       }
       setEditing(false);
       await refresh();
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
+  }
+
+  async function submit() {
+    if (!card || !selected) return;
+    if (!me || !me.profileComplete) {
+      localStorage.setItem(PENDING_KEY, JSON.stringify({ cardId: card.id, stopId: selected }));
+      window.location.href = me ? `/welcome?next=${encodeURIComponent("/")}` : `/signin?callbackUrl=${encodeURIComponent("/")}`;
+      return;
+    }
+    await put({ cardId: card.id, cardStopId: selected }, "pick");
+  }
+
+  async function sitThisOut() {
+    if (!card || !canPlay) return;
+    await put({ cardId: card.id, sitOut: true }, "sit");
   }
 
   if (!card) {
     return (
-      <section className="mt-10 rounded-3xl border border-line bg-panel p-8 text-center">
-        <h1 className="font-display text-3xl">No card today</h1>
-        <p className="mt-3 text-muted">There&apos;s no game on the slate. Your streak is safe. Come back tomorrow.</p>
-        <a href="/history" className="mt-6 inline-block text-accent underline-offset-4 hover:underline">
-          See past picks
-        </a>
-      </section>
+      <div>
+        <SeasonStatus streak={streak} className="animate-rise" />
+        <section className="animate-rise py-14 text-center [animation-delay:80ms]">
+          <p className="eyebrow">Today</p>
+          <h1 className="mt-3 font-display text-4xl font-semibold tracking-[-0.03em]">No card today</h1>
+          <p className="mx-auto mt-3 max-w-xs text-muted">There&apos;s no game on the slate. Your tier and steps stay where they are.</p>
+          <a href="/history" className="btn btn-text mt-4">
+            See past picks
+          </a>
+        </section>
+      </div>
     );
   }
 
-  const showSlider = status === "open" && (!me?.pick || editing);
+  const choosing = status === "open" && ((!me?.pick && !me?.satOut) || editing);
+  // After the pick is made: either "your pick" or "you sat out" heads the section.
+  const showPick = Boolean(me?.pick && pickedStop && status !== "settled");
+  const showSatOut = Boolean(me && !me.pick && status !== "void");
+  const hasSummary = showPick || showSatOut;
+  const tierNow = streak.tier;
+
+  // What a hit at the selected stop does to the steps.
+  const stepsGained = preview ? preview.streakStepsOnHit - streakSteps : 0;
+  const stepText = stepsGained === 0 ? "No step" : `+${plural(stepsGained, "step")}`;
+  // The player's team first: "vs" at home, "@" on the road.
+  const matchup = card.playerTeam === card.homeTeam ? `${card.homeTeam} vs ${card.awayTeam}` : `${card.awayTeam} @ ${card.homeTeam}`;
 
   return (
-    <div className="space-y-4">
-      {/* Game header */}
-      <section className="rounded-3xl border border-line bg-panel p-5" aria-labelledby="card-heading">
-        <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-widest text-muted">
-          <span>
+    <div>
+      <SeasonStatus streak={streak} className="animate-rise" />
+
+      {/* The card */}
+      <section className="animate-rise pt-4 [animation-delay:60ms]" aria-labelledby="card-heading">
+        <div className="flex items-baseline justify-between gap-4">
+          <p className="eyebrow">
             {SPORT_LABEL[card.sport] ?? card.sport}
-            {card.league && card.league !== SPORT_LABEL[card.sport] ? ` · ${card.league}` : ""}
-          </span>
-          <span className={status === "open" ? "text-accent" : ""} aria-live="off">
+            {card.league && card.league !== SPORT_LABEL[card.sport] ? ` · ${card.league}` : ""} · <LocalTime iso={card.startsAt} />
+          </p>
+          <p className={`eyebrow shrink-0 text-right ${status === "open" ? "text-text" : ""}`} aria-live="off">
             {status === "open" ? `Locks in ${formatCountdown(lockMs)}` : status === "locked" ? "Locked" : status === "settled" ? "Final" : "Void"}
-          </span>
+          </p>
         </div>
-        <p className="mt-2 text-sm text-muted">
-          {card.awayTeam} @ {card.homeTeam} · <LocalTime iso={card.startsAt} />
-        </p>
-        <h1 id="card-heading" className="mt-4 font-display text-3xl leading-tight">
+        <h1 id="card-heading" className="mt-2.5 font-display text-[2.5rem] leading-[1] font-semibold tracking-[-0.035em]">
           {card.playerName}
         </h1>
-        <p className="text-muted">
-          {card.playerTeam} · <span className="text-text">{card.statLabel}</span>
+        <p className="mt-2 text-muted">
+          <span className="font-medium text-text">{cap(card.statLabel)}</span> · {matchup}
         </p>
-        {card.contextLine && <p className="mt-3 rounded-xl bg-panel-2 px-3 py-2 text-sm">{card.contextLine}</p>}
+        {card.contextLine && <p className="mt-0.5 text-sm text-muted">{card.contextLine}</p>}
       </section>
 
       {/* Settled / void result */}
       {status === "settled" && me?.pick && pickedStop && (
-        <section
-          className={`rounded-3xl border p-5 ${me.pick.result === "hit" ? "border-hit/50 bg-hit/10" : "border-miss/50 bg-miss/10"}`}
-          aria-live="polite"
-        >
-          <div className="font-display text-4xl">{me.pick.result === "hit" ? "HIT" : "MISS"}</div>
-          <p className="mt-1">
-            {card.playerName} finished with <strong className="tabular">{card.finalStatValue}</strong> {card.statLabel}. You took over{" "}
-            {pickedStop.line} at {pickedStop.multiplier}x.
+        <section className="animate-rise mt-4 border-t border-line pt-4 [animation-delay:120ms]" aria-live="polite">
+          <p className="eyebrow">
+            Final · {card.finalStatValue} {card.statLabel}
           </p>
-          <dl className="mt-4 grid grid-cols-2 gap-3 text-center">
-            <div className="rounded-2xl bg-ink/40 p-3">
-              <dt className="text-xs uppercase tracking-widest text-muted">Points</dt>
-              <dd className="font-display text-2xl tabular">+{me.pick.pointsAwarded ?? 0}</dd>
-            </div>
-            <div className="rounded-2xl bg-ink/40 p-3">
-              <dt className="text-xs uppercase tracking-widest text-muted">Streak tier</dt>
-              <dd className="font-display text-2xl tabular">{me.streak.tier}x</dd>
-            </div>
-          </dl>
+          <div className="mt-2 flex items-end justify-between gap-4">
+            <p className={`font-display text-[4rem] leading-[0.9] font-semibold tracking-[-0.04em] ${me.pick.result === "hit" ? "text-hit" : "text-miss"}`} data-testid="result">
+              {me.pick.result === "hit" ? "Hit" : "Miss"}
+            </p>
+            <p className="text-right">
+              <span className="block font-display text-[2.5rem] leading-[0.9] font-semibold tracking-[-0.035em] tabular" data-testid="result-points">
+                +{(me.pick.pointsAwarded ?? 0).toLocaleString("en-US")}
+              </span>
+              <span className="mt-1.5 block text-sm text-muted">points</span>
+            </p>
+          </div>
+          <p className="mt-3 text-sm text-muted">
+            You took over {pickedStop.line} for {stopPoints(pickedStop.multiplier)}. Your streak tier is now {streak.tier}x.
+          </p>
           <ShareButton
             url={`/share/${me.pick.id}`}
-            text={`${me.pick.result === "hit" ? "Hit" : "Missed"} ${card.playerName} over ${pickedStop.line} ${card.statShort} at ${pickedStop.multiplier}x on Daily Pick`}
+            text={`${me.pick.result === "hit" ? "Hit" : "Missed"} ${card.playerName} over ${pickedStop.line} ${card.statShort} for ${stopPoints(pickedStop.multiplier)} on Ball Up Top`}
             className="mt-4 w-full"
           />
         </section>
       )}
       {status === "settled" && !me?.pick && (
-        <p className="rounded-2xl border border-line bg-panel p-4 text-center">
-          Final: {card.playerName} had <strong>{card.finalStatValue}</strong> {card.statLabel}.
+        <p className="mt-4 border-t border-line pt-4">
+          Final: {card.playerName} had <strong className="tabular">{card.finalStatValue}</strong> {card.statLabel}.
         </p>
       )}
       {status === "void" && (
-        <section className="rounded-3xl border border-warn/50 bg-warn/10 p-5" aria-live="polite">
-          <h2 className="font-display text-2xl">Card void</h2>
-          <p className="mt-1 text-sm">
-            {card.voidReason ? `Reason: ${card.voidReason}. ` : ""}No points either way, and streaks are unchanged.
-          </p>
+        <section className="mt-4 border-t border-line pt-4" aria-live="polite">
+          <p className="eyebrow text-warn">Void</p>
+          <h2 className="mt-2 font-display text-4xl leading-none font-semibold tracking-[-0.035em]">Card void</h2>
+          <p className="mt-3 text-sm text-muted">{card.voidReason ? `${cap(card.voidReason)}. ` : ""}No points, and tiers and steps are unchanged.</p>
         </section>
       )}
 
       {/* The pick */}
-      <section className="rounded-3xl border border-line bg-panel p-5">
-        {showSlider ? (
+      <section className="animate-rise mt-4 border-t border-line pt-4 [animation-delay:120ms]">
+        {choosing ? (
           <>
-            <Slider stops={card.stops} value={selected} onChange={setSelected} disabledIds={disabledIds} statLabel={card.statLabel} />
-            {me?.eligibility.safeStopDisabled && <p className="mt-2 rounded-xl bg-panel-2 px-3 py-2 text-sm text-warn">{me.eligibility.reason}</p>}
-            {preview && selectedStop && (
-              <div className="mt-4 rounded-2xl bg-ink/50 p-4 text-sm" aria-live="polite">
-                <p>
-                  <span className="text-muted">If you hit: </span>
-                  <span className="tabular">
-                    {gameConfig.BASE_POINTS} × {selectedStop.multiplier}x × your {preview.tier}x tier ={" "}
-                  </span>
-                  <strong className="text-accent tabular">{preview.points} points</strong>
-                </p>
-                <p className="mt-1 text-muted">
-                  Hit:{" "}
-                  {preview.streakStepsOnHit === streakSteps
-                    ? "streak protected, no progress"
-                    : `streak +${preview.streakStepsOnHit - streakSteps} step${preview.streakStepsOnHit - streakSteps > 1 ? "s" : ""}${preview.tierOnHit > preview.tier ? ` → ${preview.tierOnHit}x tier` : ""}`}
-                  . Miss: {streakSteps > 0 ? `streak resets to ${preview.tierOnMiss}x` : "nothing lost"}.
-                </p>
+            <div className="mb-1 flex items-end justify-between gap-3" aria-live="polite">
+              <div>
+                <div className="eyebrow">Over</div>
+                <div className="mt-1 font-display text-[3.25rem] leading-[0.9] font-semibold tracking-[-0.04em] tabular">{selectedStop ? selectedStop.line : "–"}</div>
+                <div className="mt-1.5 text-sm text-muted">{card.statLabel}</div>
               </div>
-            )}
+              {preview && selectedStop && (
+                <div className="text-right">
+                  <div className="eyebrow">If it hits</div>
+                  <div className="mt-1 font-display text-[3.25rem] leading-[0.9] font-semibold tracking-[-0.04em] tabular" data-testid="preview-points">
+                    <span className="text-accent">+</span>
+                    {preview.points.toLocaleString("en-US")}
+                  </div>
+                  <div className="mt-1.5 text-sm text-muted tabular">
+                    {stopPoints(selectedStop.multiplier)} × {preview.tier}x tier · <span data-testid="preview-steps">{stepText}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+            <Slider stops={card.stops} value={selected} onChange={setSelected} disabledIds={disabledIds} statLabel={card.statLabel} />
+            {me?.eligibility.safeStopDisabled && <p className="mt-1 text-sm text-warn">{me.eligibility.reason}</p>}
             {error && (
-              <p role="alert" className="mt-3 rounded-xl bg-miss/15 px-3 py-2 text-sm text-miss">
+              <p role="alert" className="mt-3 rounded-xl bg-miss/10 px-3 py-2 text-sm text-miss">
                 {error}
               </p>
             )}
-            <div className="mt-4 flex gap-3">
-              {editing && (
-                <button type="button" onClick={() => { setEditing(false); setSelected(me?.pick?.cardStopId ?? selected); }} className="rounded-2xl border border-line px-5 py-4 font-semibold">
+            <div className="mt-3 flex flex-wrap-reverse gap-3">
+              {editing ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setError(null);
+                    setSelected(me?.pick?.cardStopId ?? selected);
+                  }}
+                  className="btn btn-line"
+                >
                   Cancel
                 </button>
+              ) : (
+                canPlay && (
+                  <button type="button" onClick={sitThisOut} disabled={busy !== null} className="btn btn-line px-5 whitespace-nowrap">
+                    {busy === "sit" ? "Saving…" : "Sit this one out"}
+                  </button>
+                )
               )}
               <button
                 type="button"
                 onClick={submit}
-                disabled={!selected || busy || (loaded && !card)}
-                className="flex-1 rounded-2xl bg-accent px-5 py-4 text-lg font-bold text-accent-ink shadow-lg shadow-accent/20 transition active:scale-[0.98] disabled:opacity-50"
+                disabled={!selected || busy !== null || (loaded && !card)}
+                className="btn btn-solid min-w-[9rem] flex-1 px-5 text-lg whitespace-nowrap"
               >
-                {busy ? "Saving…" : !me ? "Sign up to lock it in" : me.pick ? "Update pick" : "Submit pick"}
+                {busy === "pick" ? "Saving…" : !me ? "Sign in to lock it in" : me.pick ? "Update pick" : "Lock it in"}
               </button>
             </div>
+            <p className="mt-3 text-center text-xs text-muted">
+              A miss scores 0{streakSteps > 0 ? " and takes your steps back to 0" : ""}.{canPlay && !editing ? " Sitting out changes nothing." : ""}
+            </p>
           </>
         ) : (
           <>
-            {me?.pick && pickedStop ? (
-              <div className="mb-4">
-                <div className="text-xs font-semibold uppercase tracking-widest text-muted">{status === "open" ? "Your pick is in" : "Your pick"}</div>
-                <div className="mt-1 font-display text-2xl">
-                  Over {pickedStop.line} <span className="text-accent">· {pickedStop.multiplier}x</span>
-                </div>
+            {showPick && pickedStop ? (
+              <div>
+                <p className="eyebrow">{status === "open" ? "Your pick is in" : "Your pick"}</p>
+                <p className="mt-2 font-display text-4xl leading-none font-semibold tracking-[-0.035em]">
+                  Over {pickedStop.line} <span className="text-muted">·</span> {stopPoints(pickedStop.multiplier)}
+                  <span className="ml-1.5 font-sans text-base font-normal tracking-normal text-muted">pts</span>
+                </p>
                 {status === "open" && (
-                  <p className="mt-1 text-sm text-muted">
-                    If it hits: +{previewPick({ streakSteps }, pickedStop.multiplier).points} points. You can change it until lock.
+                  <p className="mt-3 text-sm text-muted">
+                    If it hits: +{previewPick({ streakSteps }, pickedStop.multiplier).points.toLocaleString("en-US")} points
+                    {gameConfig.STOPS.find((s) => s.multiplier === pickedStop.multiplier)?.streakSteps ? " and 1 step" : ", no step"}. You can change it until the game starts.
                   </p>
                 )}
               </div>
-            ) : status !== "open" ? (
-              <p className="mb-4 text-muted">You didn&apos;t pick this card. Your streak is unchanged.</p>
+            ) : showSatOut ? (
+              <div>
+                <p className="eyebrow">{status === "open" ? "Sitting this one out" : "No pick"}</p>
+                <p className="mt-2 font-display text-4xl leading-none font-semibold tracking-[-0.035em]">{status === "open" ? "No pick today" : "You sat this one out"}</p>
+                <p className="mt-3 text-sm text-muted">
+                  No points and no step. Your tier stays at {tierNow}x{status === "open" ? ". You can still pick until the game starts." : "."}
+                </p>
+              </div>
             ) : null}
+            {error && (
+              <p role="alert" className="mt-3 rounded-xl bg-miss/10 px-3 py-2 text-sm text-miss">
+                {error}
+              </p>
+            )}
             {status !== "open" ? (
-              <>
-                <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
-                  How everyone picked{card.totalPicks != null ? ` · ${card.totalPicks} pick${card.totalPicks === 1 ? "" : "s"}` : ""}
+              <div className={hasSummary ? "mt-6" : ""}>
+                <h2 className="eyebrow mb-2">
+                  How everyone picked{card.totalPicks != null ? ` · ${plural(card.totalPicks, "pick")}` : ""}
                 </h2>
                 <Slider stops={card.stops} value={me?.pick?.cardStopId ?? null} readOnly statLabel={card.statLabel} showShares />
-              </>
+              </div>
+            ) : me?.pick ? (
+              <div className="mt-5 flex gap-3">
+                <button type="button" onClick={() => setEditing(true)} disabled={busy !== null} className="btn btn-line flex-1">
+                  Change pick
+                </button>
+                <button type="button" onClick={sitThisOut} disabled={busy !== null} className="btn btn-line flex-1">
+                  {busy === "sit" ? "Saving…" : "Sit out instead"}
+                </button>
+              </div>
             ) : (
-              <button type="button" onClick={() => setEditing(true)} className="w-full rounded-2xl border border-line px-5 py-4 font-semibold hover:bg-panel-2">
-                Change pick
+              <button type="button" onClick={() => setEditing(true)} className="btn btn-line mt-5 w-full">
+                Make a pick
               </button>
             )}
           </>
         )}
       </section>
 
-      {me && (
-        <p className="text-center text-sm text-muted">
-          Your streak tier: <strong className="text-text">{tierFor(streakSteps)}x</strong>
-          {me.streak.stepsToNextTier != null && ` · ${me.streak.stepsToNextTier} step${me.streak.stepsToNextTier === 1 ? "" : "s"} to ${tierFor(streakSteps) + 1}x`}
-          {" · "}
-          {me.streak.totalPoints.toLocaleString()} pts this season
-        </p>
-      )}
       {me && !me.profileComplete && (
-        <p className="text-center text-sm">
-          <a className="text-accent underline" href="/welcome?next=/">
+        <p className="mt-6 text-center text-sm">
+          <a className="underline underline-offset-4" href="/welcome?next=/">
             Finish setting up your profile
           </a>{" "}
           to make picks.

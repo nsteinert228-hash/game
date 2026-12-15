@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { lockDueCards, voidUnsettledCard } from "@/lib/cards";
-import { pickEligibility, submitPick } from "@/lib/picks";
-import { streakView } from "@/lib/views";
+import { pickEligibility, sitOut, submitPick } from "@/lib/picks";
+import { myCardState, streakView } from "@/lib/views";
 import { settleCard } from "@/lib/settlement";
 import { recomputeUser } from "@/lib/recompute";
 import { rebuildLeaderboards, queryLeaderboard } from "@/lib/leaderboard";
@@ -66,6 +66,72 @@ describe("pick submission", () => {
     // Voiding an earlier card means that day does not count.
     await voidUnsettledCard(cards[1].id, "test", "system", new Date());
     await submitPick({ userId: user.id, cardId: cards[2].id, cardStopId: stopId(cards[2], 0.5), now: new Date(cards[2].startsAt.getTime() - 1000) });
+  });
+});
+
+describe("sitting a card out", () => {
+  it("records the choice without a pick, and a later pick replaces it", async () => {
+    const user = await makeUser();
+    const card = await makeCard("2026-01-10", start("2026-01-10"));
+    const t = new Date(card.startsAt.getTime() - 3600000);
+    await sitOut({ userId: user.id, cardId: card.id, now: t });
+    await sitOut({ userId: user.id, cardId: card.id, now: t }); // repeatable
+    expect(await prisma.pick.count({ where: { userId: user.id } })).toBe(0);
+    expect(await prisma.abstention.count({ where: { userId: user.id, cardId: card.id } })).toBe(1);
+    expect((await myCardState(prisma, user, card)).satOut).toBe(true);
+
+    await submitPick({ userId: user.id, cardId: card.id, cardStopId: stopId(card, 2), now: t });
+    expect(await prisma.abstention.count({ where: { userId: user.id } })).toBe(0);
+    const state = await myCardState(prisma, user, card);
+    expect(state.satOut).toBe(false);
+    expect(state.pick?.cardStopId).toBe(stopId(card, 2));
+  });
+
+  it("withdraws an existing pick and keeps the revision log", async () => {
+    const user = await makeUser();
+    const card = await makeCard("2026-01-10", start("2026-01-10"));
+    const t = new Date(card.startsAt.getTime() - 3600000);
+    await submitPick({ userId: user.id, cardId: card.id, cardStopId: stopId(card, 3), now: t });
+    await sitOut({ userId: user.id, cardId: card.id, now: t });
+    expect(await prisma.pick.count({ where: { userId: user.id } })).toBe(0);
+    const revs = await prisma.pickRevision.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" } });
+    expect(revs).toHaveLength(2);
+    expect(revs.every((r) => r.cardId === card.id)).toBe(true);
+    expect(revs.map((r) => r.cardStopId)).toEqual([stopId(card, 3), null]);
+    expect(revs[0].pickId).not.toBeNull(); // the withdrawn pick's revision is untouched
+    expect(revs[1].pickId).toBeNull();
+  });
+
+  it("is refused once the card has locked", async () => {
+    const user = await makeUser();
+    const card = await makeCard("2026-01-10", start("2026-01-10"));
+    await submitPick({ userId: user.id, cardId: card.id, cardStopId: stopId(card, 1), now: new Date(card.startsAt.getTime() - 1000) });
+    await expect(sitOut({ userId: user.id, cardId: card.id, now: card.startsAt })).rejects.toMatchObject({ code: "card_locked" });
+    expect(await prisma.pick.count({ where: { userId: user.id } })).toBe(1);
+  });
+
+  it("scores nothing and leaves steps, tier and the parking count alone", async () => {
+    const user = await makeUser();
+    const days = ["2026-01-10", "2026-01-11", "2026-01-12", "2026-01-13"];
+    const cards = [];
+    for (const d of days) cards.push(await makeCard(d, start(d)));
+    const at = (c: { startsAt: Date }) => new Date(c.startsAt.getTime() - 1000);
+    // Day 1: a 3x hit is worth one step. Day 2: 0.5x. Day 3: sat out. Day 4: 0.5x again.
+    await submitPick({ userId: user.id, cardId: cards[0].id, cardStopId: stopId(cards[0], 3), now: at(cards[0]) });
+    await submitPick({ userId: user.id, cardId: cards[1].id, cardStopId: stopId(cards[1], 0.5), now: at(cards[1]) });
+    await sitOut({ userId: user.id, cardId: cards[2].id, now: at(cards[2]) });
+    await submitPick({ userId: user.id, cardId: cards[3].id, cardStopId: stopId(cards[3], 0.5), now: at(cards[3]) });
+    for (const c of cards) {
+      await lockDueCards(new Date(c.startsAt.getTime() + 1000));
+      await settleCard(c.id, { kind: "value", value: 38 }, { actorId: "system" });
+    }
+    const u = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(u.streakSteps).toBe(1); // only the 3x hit stepped
+    expect(u.totalPoints).toBe(300 + 50 + 50);
+    expect(u.consecutiveSafePicks).toBe(2); // the sat-out day did not break or add to the run
+    // A fifth card: 0.5x is now unavailable, since sitting out did not reset the count.
+    const next = await makeCard("2026-01-14", start("2026-01-14"));
+    expect((await pickEligibility(prisma, user.id, next.gameDay)).safeStopDisabled).toBe(true);
   });
 });
 

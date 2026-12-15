@@ -7,7 +7,7 @@
  */
 import { execSync } from "node:child_process";
 
-const url = process.env.E2E_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/dailypick_e2e";
+const url = process.env.E2E_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/balluptop_e2e";
 process.env.DATABASE_URL = url;
 
 async function main() {

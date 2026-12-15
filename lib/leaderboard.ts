@@ -8,8 +8,9 @@ import { tierFor } from "@/lib/scoring";
 import type { LeaderboardPeriod } from "@prisma/client";
 
 /**
- * The only leaderboard is the season: a calendar month. Each month is a new
- * competition, so there are no weekly or all-time boards.
+ * There is one public leaderboard that everyone competes on, per season (a
+ * calendar month). Each month is a new competition, so there are no weekly or
+ * all-time boards, and no private leagues.
  */
 export const PERIODS: LeaderboardPeriod[] = ["season"];
 
@@ -81,7 +82,6 @@ export async function queryLeaderboard(opts: {
   /** A past season to show (YYYY-MM). */
   season?: string | null;
   page: number;
-  leagueId?: string | null;
   viewerId?: string | null;
 }): Promise<LeaderboardPage> {
   const period: LeaderboardPeriod = "season";
@@ -90,7 +90,6 @@ export async function queryLeaderboard(opts: {
   const current = periodKey === currentSeason;
   const page = Math.max(1, opts.page);
   const offset = (page - 1) * PAGE_SIZE;
-  const league = opts.leagueId ?? null;
 
   // Only verified, non-deleted users appear on leaderboards.
   const ranked = await prisma.$queryRaw<
@@ -102,8 +101,6 @@ export async function queryLeaderboard(opts: {
       JOIN "User" u ON u.id = e."userId"
       WHERE e.period = ${period}::"LeaderboardPeriod" AND e."periodKey" = ${periodKey}
         AND u."deletedAt" IS NULL AND u."emailVerified" IS NOT NULL AND u."displayName" IS NOT NULL
-        AND (${league}::uuid IS NULL OR EXISTS (
-          SELECT 1 FROM "LeagueMember" m WHERE m."leagueId" = ${league}::uuid AND m."userId" = e."userId"))
     ), r AS (
       SELECT *, RANK() OVER (ORDER BY points DESC) AS rank, COUNT(*) OVER () AS total FROM base
     )
@@ -130,8 +127,6 @@ export async function queryLeaderboard(opts: {
         FROM "LeaderboardEntry" e JOIN "User" u ON u.id = e."userId"
         WHERE e.period = ${period}::"LeaderboardPeriod" AND e."periodKey" = ${periodKey}
           AND u."deletedAt" IS NULL AND u."emailVerified" IS NOT NULL AND u."displayName" IS NOT NULL
-          AND (${league}::uuid IS NULL OR EXISTS (
-            SELECT 1 FROM "LeagueMember" m WHERE m."leagueId" = ${league}::uuid AND m."userId" = e."userId"))
       ), r AS (SELECT *, RANK() OVER (ORDER BY points DESC) AS rank, COUNT(*) OVER () AS total FROM base)
       SELECT * FROM r WHERE "userId" = ${opts.viewerId}::uuid`;
     if (mine[0]) {
@@ -143,7 +138,7 @@ export async function queryLeaderboard(opts: {
   }
   if (!ranked.length && !me) {
     const count = await prisma.leaderboardEntry.count({ where: { period, periodKey } });
-    total = league ? 0 : Math.min(count, total);
+    total = Math.min(count, total);
   }
   return { period, periodKey, current, page, pageSize: PAGE_SIZE, total, rows, me };
 }

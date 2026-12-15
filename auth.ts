@@ -14,14 +14,14 @@ declare module "next-auth" {
 const providers = [
   Nodemailer({
     server: process.env.SMTP_URL || "smtp://localhost:25",
-    from: process.env.EMAIL_FROM ?? "Daily Pick <noreply@example.com>",
+    from: process.env.EMAIL_FROM ?? "Ball Up Top <noreply@example.com>",
     maxAge: 30 * 60,
     async sendVerificationRequest({ identifier, url }) {
       await sendEmail({
         to: identifier,
-        subject: "Your Daily Pick sign-in link",
-        text: `Sign in to Daily Pick:\n\n${url}\n\nThe link expires in 30 minutes. If you did not ask for it, ignore this email.`,
-        html: `<p>Sign in to Daily Pick:</p><p><a href="${url}">Sign in</a></p><p>The link expires in 30 minutes.</p>`,
+        subject: "Your Ball Up Top sign-in link",
+        text: `Sign in to Ball Up Top:\n\n${url}\n\nThe link expires in 30 minutes. If you did not ask for it, ignore this email.`,
+        html: `<p>Sign in to Ball Up Top:</p><p><a href="${url}">Sign in</a></p><p>The link expires in 30 minutes.</p>`,
       });
     },
   }),

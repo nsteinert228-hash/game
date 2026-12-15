@@ -84,8 +84,7 @@ export const DELETE = route(async () => {
   await prisma.$transaction(async (tx) => {
     await tx.session.deleteMany({ where: { userId: user.id } });
     await tx.account.deleteMany({ where: { userId: user.id } });
-    await tx.leagueMember.deleteMany({ where: { userId: user.id } });
-    await tx.league.deleteMany({ where: { ownerId: user.id } });
+    await tx.abstention.deleteMany({ where: { userId: user.id } });
     await tx.leaderboardEntry.deleteMany({ where: { userId: user.id } });
     await tx.user.update({
       where: { id: user.id },

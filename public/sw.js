@@ -1,6 +1,6 @@
 // Minimal service worker: makes the app installable and shows a simple offline
 // page. API responses are never cached, so card and pick data is always live.
-const CACHE = "dp-shell-v1";
+const CACHE = "but-shell-v1";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {

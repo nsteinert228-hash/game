@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
-const DB = process.env.E2E_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/dailypick_e2e";
+const DB = process.env.E2E_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/balluptop_e2e";
 
 /**
  * End-to-end suite. Runs against `next start` (run `npm run build` first) or
@@ -18,6 +18,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "off",
+    // E2E_COLOR_SCHEME=dark runs the suite in the dark theme (useful with E2E_SHOTS).
+    colorScheme: process.env.E2E_COLOR_SCHEME === "dark" ? "dark" : "light",
     // Use a pre-installed Chromium when given (otherwise `npx playwright install chromium`).
     launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
   },
