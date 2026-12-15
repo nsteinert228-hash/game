@@ -462,9 +462,11 @@ export async function generateCard(opts: GenerateOptions): Promise<GenerateResul
   const scores = await scoreGames(providers, candidates, all, history);
   const ranked = [...candidates].sort((a, b) => scores.get(b.id)!.total - scores.get(a.id)!.total);
 
-  for (const game of ranked) {
-    const ct: CandidateTrace = { ...candidateBase(game), score: scores.get(game.id)!, attempts: [] };
-    trace.candidates.push(ct);
+  // Record every candidate with its score, tried or not, so admins can see why a game was chosen.
+  for (const game of ranked) trace.candidates.push({ ...candidateBase(game), score: scores.get(game.id)!, attempts: [], rejected: "not tried" });
+  for (const [i, game] of ranked.entries()) {
+    const ct = trace.candidates[i];
+    delete ct.rejected;
     if (Date.parse(game.startsAt) - now.getTime() < P.MIN_HOURS_BEFORE_START * 3600000) {
       ct.rejected = `starts in under ${P.MIN_HOURS_BEFORE_START} hours`;
       continue;
