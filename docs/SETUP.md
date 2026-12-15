@@ -8,7 +8,7 @@ Prices are from the time of writing; check the current ones.
 
 | Service | Used for | Cost |
 | --- | --- | --- |
-| balldontlie (GOAT, NFL + NBA) | Schedules, odds, player props, final stats | ~$80/month |
+| balldontlie (GOAT, NBA) | Schedules, odds, player props, final stats | ~$40/month per league |
 | Vercel Pro | Hosting and the scheduled jobs | $20/month |
 | Supabase | Postgres | Free tier is enough to start |
 | Resend (or any SMTP provider) | Sign-in links, reminders, alerts | Free tier: 3,000 emails/month, 100/day |
@@ -48,7 +48,7 @@ Mind the 100/day limit on the free tier. Sign-in links and alerts are small, but
 
 ## 4. balldontlie
 
-1. Sign up at balldontlie.io and subscribe to **GOAT for NFL** and **GOAT for NBA**. Player props and betting odds are only on GOAT.
+1. Sign up at balldontlie.io and subscribe to **GOAT for NBA**. Player props and betting odds are only on GOAT. To add the NFL later, subscribe to GOAT for NFL and add `"nfl"` to `US_SPORTS` in `config/pipeline.ts`.
 2. Copy your API key. This is **`BALLDONTLIE_API_KEY`**. Set **`DATA_PROVIDER`** = `balldontlie`.
 
 Nothing has been tested against the live API yet (see `docs/balldontlie-checks.md`). Do step 10 in your first week.
@@ -121,7 +121,7 @@ DATABASE_URL="<session pooler URL>" npm run make-admin -- you@your-domain
 3. Reload. **Profile → Admin** opens the admin console.
 4. On **Pipeline**:
    - The jobs table should fill in as the scheduled jobs run.
-   - Before 6:00 ET, `generate-card` reports "too early". After that, it builds the day's card from that day's NFL/NBA games.
+   - Before 6:00 ET, `generate-card` reports "too early". After that, it builds the day's card from that day's NBA games.
    - **Run now** on `generate-card` triggers it immediately.
    - **Providers** shows whether balldontlie calls are succeeding.
 5. If no card can be built (no games, or no props posted yet), you get an alert at 11:00 ET. Make one by hand under **New card** if you like.
@@ -167,9 +167,7 @@ Meanwhile, the admin **Report** page shows, as cards settle, how often each stop
 
 ## 11. Off-season
 
-With only NFL and NBA:
-- From about mid-June to early September there are no games.
-- From September to late October, cards appear on NFL days only.
+With only the NBA, there are no cards from about mid-June to late October, and on the few days without NBA games (such as All-Star break).
 
 On days with no games, players see "No card today". To stop the daily no-card alert over the summer, use **Pause all** on the admin Pipeline page. **Resume all** when the season returns.
 
@@ -179,7 +177,7 @@ On days with no games, players see "No card today". To stop the daily no-card al
 - [x] Supabase project (us-west-2)
 - [ ] Session pooler `DATABASE_URL` added to Vercel
 - [ ] Resend domain verified; `SMTP_URL` and `EMAIL_FROM` ready
-- [ ] balldontlie GOAT for NFL and NBA; API key
+- [x] balldontlie GOAT for NBA; API key
 - [ ] (Optional) Google OAuth client with the redirect URI
 - [x] `AUTH_SECRET`, `CRON_SECRET`, `IP_HASH_SALT` generated and set
 - [ ] Alert addresses

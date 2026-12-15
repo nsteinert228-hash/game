@@ -201,6 +201,21 @@ export interface BalldontlieOptions {
   now?: () => Date;
 }
 
+/**
+ * Space requests to stay under the plan's per-minute limit (GOAT: 600/min;
+ * lower tiers are far stricter). Override with BALLDONTLIE_REQUESTS_PER_MINUTE.
+ * Shared by every client in the process.
+ */
+let nextSlot = 0;
+async function throttle(): Promise<void> {
+  const rpm = Number(process.env.BALLDONTLIE_REQUESTS_PER_MINUTE) || 600;
+  const gap = 60000 / rpm;
+  const now = Date.now();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + gap;
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
+}
+
 class Client {
   private cache = new Map<string, { at: number; value: unknown }>();
   constructor(
@@ -219,9 +234,13 @@ class Client {
     const hit = this.cache.get(key);
     if (ttlMs && hit && Date.now() - hit.at < ttlMs) return hit.value as Json;
     for (let attempt = 0; ; attempt++) {
+      await throttle();
       const res = await this.fetchImpl(key, { headers: { Authorization: this.apiKey } });
-      if (res.status === 429 && attempt < 3) {
-        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      if (res.status === 429 && attempt < 4) {
+        // Honour Retry-After when sent; otherwise back off 2s, 4s, 8s, 16s.
+        const after = Number(res.headers.get("retry-after"));
+        const waitMs = Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1000 : 2000 * 2 ** attempt;
+        await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
       if (!res.ok) throw new ProviderError("balldontlie", `${res.status} ${path}`, res.status);

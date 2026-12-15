@@ -83,7 +83,7 @@ Follow **[docs/SETUP.md](docs/SETUP.md)**, a step-by-step guide covering domain,
 - Name: **Daily Pick**.
 - Seasons are **calendar months**, and each is its own competition. On the 1st (Eastern game days), everyone's streak, points and parking-rule count start from zero. The only leaderboard is the current month; past months stay viewable as final standings. There are no weekly or all-time boards.
 - Missed days are free: skipping a day never costs a streak (`MISSED_DAY_RESETS_STREAK: false`).
-- Leagues: **NFL and NBA only**, to keep data costs down. Add `"nhl"`, `"mlb"` or soccer leagues in `config/pipeline.ts` after subscribing.
+- Leagues: **NBA only** in production (the only GOAT subscription). NFL support is built and tested; enable it with `"nfl"` in `US_SPORTS`. Add `"nhl"`, `"mlb"` or soccer leagues in `config/pipeline.ts` after subscribing.
 
 ### Calendar gaps with NFL + NBA only
 
