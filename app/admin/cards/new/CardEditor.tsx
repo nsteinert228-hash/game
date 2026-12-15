@@ -118,7 +118,7 @@ export function CardEditor({ replaces, initialGameDay }: { replaces: string | nu
                     })
                   }
                 >
-                  {g.awayTeam.name} @ {g.homeTeam.name} · {fmtTime(g.startsAt)} · {g.status}
+                  {g.awayTeam.name} @ {g.homeTeam.name}, {fmtTime(g.startsAt)}, {g.status}
                 </button>
               </li>
             ))}
@@ -139,7 +139,7 @@ export function CardEditor({ replaces, initialGameDay }: { replaces: string | nu
                         setF((x: any) => ({ ...x, playerName: p.name, externalPlayerId: p.playerId, playerTeam: team ?? x.playerTeam, statType: pr.stat }));
                       }}
                     >
-                      {p.name} · {pr.stat} {pr.mainLine}
+                      {p.name}: {pr.stat} {pr.mainLine}
                     </button>
                   </li>
                 )),
@@ -193,10 +193,10 @@ export function CardEditor({ replaces, initialGameDay }: { replaces: string | nu
       <section className="rounded-2xl border border-line bg-panel p-4">
         <h2 className="mb-2 font-semibold">4. Preview</h2>
         <div className="rounded-xl bg-ink p-3 text-sm">
-          <div className="text-muted">{f.league || f.sport.toUpperCase()} · {f.awayTeam || "Away"} @ {f.homeTeam || "Home"} · {f.startsAt ? fmtTime(new Date(f.startsAt).toISOString()) : "start time"}</div>
-          <div className="font-display text-xl">{f.playerName || "Player"} · {f.statType}</div>
+          <div className="text-muted">{f.league || f.sport.toUpperCase()}, {f.awayTeam || "Away"} @ {f.homeTeam || "Home"}, {f.startsAt ? fmtTime(new Date(f.startsAt).toISOString()) : "start time"}</div>
+          <div className="font-display text-xl">{f.playerName || "Player"}, {f.statType}</div>
           {f.contextLine && <div className="text-muted">{f.contextLine}</div>}
-          <div className="mt-1">{stops.map((s) => `${s.multiplier}x over ${s.line}`).join(" · ") || "No lines"}</div>
+          <div className="mt-1">{stops.map((s) => `${s.multiplier}x over ${s.line}`).join(", ") || "No lines"}</div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {!replaces && <button className={btn} disabled={busy || !ready} onClick={() => save(false)}>Save draft</button>}

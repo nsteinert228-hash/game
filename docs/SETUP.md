@@ -55,7 +55,7 @@ Nothing has been tested against the live API yet (see `docs/balldontlie-checks.m
 
 ## 5. Google sign-in (optional)
 
-Email magic links work without this. To add "Continue with Google":
+Email links and passwords work without this. To add "Continue with Google":
 
 1. Go to console.cloud.google.com and create a project.
 2. **APIs & Services → OAuth consent screen**: choose External, fill in the app name and support email, and add your domain. Publish the app; while it's in "Testing", only listed test users can sign in.

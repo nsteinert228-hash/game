@@ -84,6 +84,7 @@ model User {
 
   accounts      Account[]
   sessions      Session[]
+  password      PasswordCredential?
   picks         Pick[]
   pickRevisions PickRevision[]
   abstentions   Abstention[]
@@ -116,8 +117,26 @@ model Session {
   sessionToken String   @unique
   userId       String   @db.Uuid
   expires      DateTime
+  /// True when the sign-in proved the email address (an email link or Google).
+  /// False for a password sign-in. A new session with a proven email may set a
+  /// new password without the old one: that is how a forgotten password is reset.
+  emailProven  Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A player's password hash. Kept apart from User so that it is never loaded
+/// with a profile or a session.
+model PasswordCredential {
+  userId    String   @id @db.Uuid
+  /// scrypt$N$r$p$salt$key (salt and key in base64)
+  hash      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

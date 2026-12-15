@@ -20,7 +20,7 @@ const display = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Ball Up Top", template: "%s · Ball Up Top" },
+  title: { default: "Ball Up Top", template: "%s | Ball Up Top" },
   description: "One player. One line. One pick a day. Free to play.",
   applicationName: "Ball Up Top",
   appleWebApp: { capable: true, title: "Ball Up Top", statusBarStyle: "default" },

@@ -1,7 +1,9 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import type { User } from "@prisma/client";
+import { cookies } from "next/headers";
+import type { Session, User } from "@prisma/client";
+import { SESSION_COOKIE_NAMES } from "@/lib/session-cookie";
 
 /** The signed-in user, loaded fresh from the database (role checked server-side on every request). */
 export async function currentUser(): Promise<User | null> {
@@ -11,6 +13,14 @@ export async function currentUser(): Promise<User | null> {
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user || user.deletedAt) return null;
   return user;
+}
+
+/** The database row of the session this request is signed in with. */
+export async function currentSessionRow(userId: string): Promise<Session | null> {
+  const jar = await cookies();
+  const tokens = SESSION_COOKIE_NAMES.map((name) => jar.get(name)?.value).filter((v): v is string => Boolean(v));
+  if (!tokens.length) return null;
+  return prisma.session.findFirst({ where: { sessionToken: { in: tokens }, userId, expires: { gt: new Date() } } });
 }
 
 export async function requireUser(): Promise<User> {

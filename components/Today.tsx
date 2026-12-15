@@ -42,8 +42,11 @@ export function Today({ initial }: { initial: TodayData }) {
   }, [refresh]);
 
   // Choose the initial selection: existing pick > pending (pre-sign-in) selection > 1x.
+  // A selection is kept only while it is a stop of the card on screen: the card
+  // rendered by the server can be a few seconds stale and be replaced by the
+  // client's own fetch, or an admin can replace the card while the page is open.
   useEffect(() => {
-    if (!card || selected) return;
+    if (!card || (selected && card.stops.some((s) => s.id === selected))) return;
     let pending: { cardId: string; stopId: string } | null = null;
     try {
       pending = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null");
@@ -142,9 +145,10 @@ export function Today({ initial }: { initial: TodayData }) {
       {/* The card */}
       <section className="animate-rise pt-4 [animation-delay:60ms]" aria-labelledby="card-heading">
         <div className="flex items-baseline justify-between gap-4">
-          <p className="eyebrow">
-            {SPORT_LABEL[card.sport] ?? card.sport}
-            {card.league && card.league !== SPORT_LABEL[card.sport] ? ` · ${card.league}` : ""} · <LocalTime iso={card.startsAt} />
+          <p className="eyebrow flex flex-wrap gap-x-3">
+            <span>{SPORT_LABEL[card.sport] ?? card.sport}</span>
+            {card.league && card.league !== SPORT_LABEL[card.sport] && <span>{card.league}</span>}
+            <LocalTime iso={card.startsAt} />
           </p>
           <p className={`eyebrow shrink-0 text-right ${status === "open" ? "text-text" : ""}`} aria-live="off">
             {status === "open" ? `Locks in ${formatCountdown(lockMs)}` : status === "locked" ? "Locked" : status === "settled" ? "Final" : "Void"}
@@ -153,8 +157,9 @@ export function Today({ initial }: { initial: TodayData }) {
         <h1 id="card-heading" className="mt-2.5 font-display text-[2.5rem] leading-[1] font-semibold tracking-[-0.035em]">
           {card.playerName}
         </h1>
-        <p className="mt-2 text-muted">
-          <span className="font-medium text-text">{cap(card.statLabel)}</span> · {matchup}
+        <p className="mt-2 flex flex-wrap gap-x-2.5 text-muted">
+          <span className="font-medium text-text">{cap(card.statLabel)}</span>
+          <span>{matchup}</span>
         </p>
         {card.contextLine && <p className="mt-0.5 text-sm text-muted">{card.contextLine}</p>}
       </section>
@@ -163,7 +168,7 @@ export function Today({ initial }: { initial: TodayData }) {
       {status === "settled" && me?.pick && pickedStop && (
         <section className="animate-rise mt-4 border-t border-line pt-4 [animation-delay:120ms]" aria-live="polite">
           <p className="eyebrow">
-            Final · {card.finalStatValue} {card.statLabel}
+            Final {card.finalStatValue} {card.statLabel}
           </p>
           <div className="mt-2 flex items-end justify-between gap-4">
             <p className={`font-display text-[4rem] leading-[0.9] font-semibold tracking-[-0.04em] ${me.pick.result === "hit" ? "text-hit" : "text-miss"}`} data-testid="result">
@@ -217,7 +222,7 @@ export function Today({ initial }: { initial: TodayData }) {
                     {preview.points.toLocaleString("en-US")}
                   </div>
                   <div className="mt-1.5 text-sm text-muted tabular">
-                    {stopPoints(selectedStop.multiplier)} × {preview.tier}x tier · <span data-testid="preview-steps">{stepText}</span>
+                    {stopPoints(selectedStop.multiplier)} × {preview.tier}x tier, <span data-testid="preview-steps">{stepText}</span>
                   </div>
                 </div>
               )}
@@ -268,7 +273,9 @@ export function Today({ initial }: { initial: TodayData }) {
               <div>
                 <p className="eyebrow">{status === "open" ? "Your pick is in" : "Your pick"}</p>
                 <p className="mt-2 font-display text-4xl leading-none font-semibold tracking-[-0.035em]">
-                  Over {pickedStop.line} <span className="text-muted">·</span> {stopPoints(pickedStop.multiplier)}
+                  Over {pickedStop.line}
+                  <span className="mx-2 font-sans text-base font-normal tracking-normal text-muted">for</span>
+                  {stopPoints(pickedStop.multiplier)}
                   <span className="ml-1.5 font-sans text-base font-normal tracking-normal text-muted">pts</span>
                 </p>
                 {status === "open" && (
@@ -294,9 +301,10 @@ export function Today({ initial }: { initial: TodayData }) {
             )}
             {status !== "open" ? (
               <div className={hasSummary ? "mt-6" : ""}>
-                <h2 className="eyebrow mb-2">
-                  How everyone picked{card.totalPicks != null ? ` · ${plural(card.totalPicks, "pick")}` : ""}
-                </h2>
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                  <h2 className="eyebrow">How everyone picked</h2>
+                  {card.totalPicks != null && <p className="eyebrow">{plural(card.totalPicks, "pick")}</p>}
+                </div>
                 <Slider stops={card.stops} value={me?.pick?.cardStopId ?? null} readOnly statLabel={card.statLabel} showShares />
               </div>
             ) : me?.pick ? (

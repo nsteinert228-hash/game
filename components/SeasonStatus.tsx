@@ -61,7 +61,7 @@ export function SeasonStatus({ streak, className = "" }: { streak: SeasonStreak;
           </p>
         </div>
         <div className="min-w-0 text-right">
-          <h2 className="eyebrow">Points · {seasonMonth(streak.season)}</h2>
+          <h2 className="eyebrow">{seasonMonth(streak.season)} points</h2>
           <p className="mt-1 truncate font-display text-[3.25rem] leading-[0.9] font-semibold tracking-[-0.04em] tabular" data-testid="season-points">
             {streak.totalPoints.toLocaleString("en-US")}
           </p>

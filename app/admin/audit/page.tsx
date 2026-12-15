@@ -24,7 +24,7 @@ export default function AuditPage() {
         {d?.entries.map((e: any) => (
           <li key={e.id} className="rounded-lg border border-line p-2">
             <div>
-              <span className="text-muted">{fmtTime(e.createdAt)}</span> <span className="font-mono">{e.action}</span> · {e.entityType} {e.entityId} · by{" "}
+              <span className="text-muted">{fmtTime(e.createdAt)}</span> <span className="font-mono">{e.action}</span>, {e.entityType} {e.entityId}, by{" "}
               <strong>{e.actorName}</strong>
             </div>
             {(e.before || e.after) && (

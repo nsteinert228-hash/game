@@ -41,10 +41,10 @@ export default function AdminCards() {
               <td className="py-2 tabular">{c.gameDay}</td>
               <td>
                 <a href={`/admin/cards/${c.id}`} className="text-accent-strong underline">{c.playerName}</a>{" "}
-                <span className="text-muted">{c.statType} · {c.awayTeam} @ {c.homeTeam}</span>
+                <span className="text-muted">{c.statType}, {c.awayTeam} @ {c.homeTeam}</span>
               </td>
               <td>{fmtTime(c.startsAt)}</td>
-              <td>{c.status}{c.heldAt ? " (held)" : ""}{c.finalStatValue != null ? ` · ${c.finalStatValue}` : ""}</td>
+              <td>{c.status}{c.heldAt ? " (held)" : ""}{c.finalStatValue != null ? `, ${c.finalStatValue}` : ""}</td>
               <td className="text-right tabular">{c._count.picks}</td>
             </tr>
           ))}

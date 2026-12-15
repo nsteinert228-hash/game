@@ -51,8 +51,8 @@ export function HistoryClient() {
                 <div className="eyebrow tabular">{it.gameDay}</div>
                 <div className="mt-1 truncate font-display text-xl font-semibold tracking-[-0.02em]">{it.playerName}</div>
                 <div className="text-sm text-muted">
-                  Over {it.line} {it.stat} · <span className="text-text">worth {stopPoints(it.multiplier)}</span>
-                  {it.finalStatValue != null && ` · final ${it.finalStatValue}`}
+                  Over {it.line} {it.stat}, <span className="text-text">worth {stopPoints(it.multiplier)}</span>
+                  {it.finalStatValue != null && `, final ${it.finalStatValue}`}
                 </div>
               </div>
               <span className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold tracking-[0.1em] uppercase ${BADGE[it.result]}`}>{it.result}</span>
@@ -60,7 +60,7 @@ export function HistoryClient() {
             {it.result !== "pending" && (
               <div className="mt-2 flex justify-between text-sm text-muted">
                 <span className="tabular">{it.points != null ? `+${it.points.toLocaleString("en-US")} pts` : ""}</span>
-                <span className="tabular">{it.streakStepsAfter != null ? `Tier after: ${tierFor(it.streakStepsAfter)}x · ${it.streakStepsAfter} steps` : ""}</span>
+                <span className="tabular">{it.streakStepsAfter != null ? `Tier after: ${tierFor(it.streakStepsAfter)}x, ${it.streakStepsAfter} steps` : ""}</span>
               </div>
             )}
             {(it.result === "hit" || it.result === "miss") && (

@@ -8,7 +8,8 @@ import { gameConfig } from "@/config/game";
 import { NotificationPrefsSchema, parsePrefs } from "@/lib/notify";
 import { isAdult } from "@/lib/picks";
 import { displayNameProblem } from "@/lib/profanity";
-import { requireUser } from "@/lib/session";
+import { passwordStatus } from "@/lib/password-auth";
+import { currentSessionRow, requireUser } from "@/lib/session";
 import { streakView } from "@/lib/views";
 import { gameDayFor } from "@/lib/gameday";
 import { REGION_CODES } from "@/lib/regions";
@@ -31,6 +32,8 @@ export const GET = route(async () => {
       emailVerified: Boolean(user.emailVerified),
       notificationPrefs: parsePrefs(user.notificationPrefs),
     },
+    // Whether a password exists, and whether changing it needs the current one.
+    password: await passwordStatus(user.id, await currentSessionRow(user.id)),
     streak: streakView(user, gameDayFor(new Date())),
     hitRateByStop: gameConfig.STOPS.map((s) => {
       const r = byStop.find((b) => b.multiplier === s.multiplier);
@@ -84,6 +87,7 @@ export const DELETE = route(async () => {
   await prisma.$transaction(async (tx) => {
     await tx.session.deleteMany({ where: { userId: user.id } });
     await tx.account.deleteMany({ where: { userId: user.id } });
+    await tx.passwordCredential.deleteMany({ where: { userId: user.id } });
     await tx.abstention.deleteMany({ where: { userId: user.id } });
     await tx.leaderboardEntry.deleteMany({ where: { userId: user.id } });
     await tx.user.update({

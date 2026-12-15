@@ -37,7 +37,7 @@ export function PipelineClient() {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-2xl">Pipeline · {s.gameDay}</h1>
+        <h1 className="font-display text-2xl">Pipeline for {s.gameDay}</h1>
         <span className={`rounded-full px-3 py-1 text-xs font-bold ${s.pause.paused ? "bg-warn/20 text-warn" : "bg-hit/20 text-hit"}`}>
           {s.pause.paused ? `PAUSED (${s.pause.scope})` : "AUTOMATION ON"}
         </span>
@@ -49,10 +49,10 @@ export function PipelineClient() {
         {live ? (
           <div className="text-sm">
             <a href={`/admin/cards/${live.id}`} className="text-accent-strong underline">
-              {live.playerName} · {live.statType} · {live.awayTeam} @ {live.homeTeam}
+              {live.playerName}, {live.statType}, {live.awayTeam} @ {live.homeTeam}
             </a>
             <div className="text-muted">
-              {live.status} · starts {fmtTime(live.startsAt)} · {live.stops.length} stops ({live.stops.map((x: any) => `${x.multiplier}x ${x.line}`).join(", ")})
+              {live.status}, starts {fmtTime(live.startsAt)}, {live.stops.length} stops ({live.stops.map((x: any) => `${x.multiplier}x ${x.line}`).join(", ")})
             </div>
           </div>
         ) : (
@@ -114,11 +114,11 @@ export function PipelineClient() {
           {s.trace?.candidates?.map((c: any) => (
             <li key={c.gameId} className={`rounded-lg border p-2 ${s.trace.chosen?.gameId === c.gameId ? "border-accent" : "border-line"}`}>
               <div className="flex flex-wrap justify-between gap-2">
-                <span className="font-semibold">{c.league} · {c.matchup}</span>
-                <span className="text-muted">{fmtTime(c.startsAt)} · score {c.score?.total?.toFixed?.(2)}</span>
+                <span className="font-semibold">{c.league}, {c.matchup}</span>
+                <span className="text-muted">{fmtTime(c.startsAt)}, score {c.score?.total?.toFixed?.(2)}</span>
               </div>
               <div className="text-xs text-muted">
-                {Object.entries(c.score ?? {}).filter(([k]) => k !== "total").map(([k, v]) => `${k} ${(v as number).toFixed(2)}`).join(" · ")}
+                {Object.entries(c.score ?? {}).filter(([k]) => k !== "total").map(([k, v]) => `${k} ${(v as number).toFixed(2)}`).join(", ")}
               </div>
               {c.rejected && <div className="text-xs text-warn">{c.rejected}</div>}
               {c.attempts?.map((a: any, i: number) => (
@@ -151,7 +151,7 @@ export function PipelineClient() {
             {s.providerHealth.map((h: any) => (
               <li key={h.provider}>
                 {h.provider}: last ok {fmtTime(h.lastSuccessAt)}
-                {h.firstErrorAt && <span className="text-miss"> · failing since {fmtTime(h.firstErrorAt)} ({h.lastError})</span>}
+                {h.firstErrorAt && <span className="text-miss">, failing since {fmtTime(h.firstErrorAt)} ({h.lastError})</span>}
               </li>
             ))}
           </ul>
