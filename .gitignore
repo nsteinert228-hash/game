@@ -10,3 +10,4 @@ playwright-report
 coverage
 fixtures/dev
 .vercel
+.env*.local

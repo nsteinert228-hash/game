@@ -1,6 +1,8 @@
 # Going live: step-by-step setup
 
-This takes about an hour, most of it waiting on DNS and account sign-ups. Steps 1–6 create accounts and collect values; step 7 deploys. Keep a scratch note of the values as you go. **Never commit them to the repo.**
+This takes about an hour, most of it waiting on DNS and account sign-ups. Steps 1–6 create accounts and collect values; step 7 deploys.
+
+**Already done:** the Vercel project `daily-pick` exists on the Pro team, and these Production variables are set: `APP_URL` (`https://daily-pick.vercel.app` for now), `DATA_PROVIDER=balldontlie`, `EMAIL_TRANSPORT=smtp`, and randomly generated `AUTH_SECRET`, `CRON_SECRET` and `IP_HASH_SALT`. The Supabase project exists and is empty. What's left is marked **You:** below. Keep a scratch note of the values as you go. **Never commit them to the repo.**
 
 Prices are from the time of writing; check the current ones.
 
@@ -8,7 +10,7 @@ Prices are from the time of writing; check the current ones.
 | --- | --- | --- |
 | balldontlie (GOAT, NFL + NBA) | Schedules, odds, player props, final stats | ~$80/month |
 | Vercel Pro | Hosting and the scheduled jobs | $20/month |
-| Neon (or Supabase) | Postgres | Free tier is enough to start |
+| Supabase | Postgres | Free tier is enough to start |
 | Resend (or any SMTP provider) | Sign-in links, reminders, alerts | Free tier: 3,000 emails/month, 100/day |
 | A domain | Site address and sending email | ~$10–20/year |
 
@@ -21,13 +23,17 @@ You need a domain before email will work, because email providers only send from
 1. Buy one, from Vercel (Domains → Buy) or any registrar.
 2. Decide the site address, e.g. `https://dailypick.example`. This becomes **`APP_URL`** (no trailing slash).
 
-## 2. Database (Neon)
+## 2. Database (Supabase)
 
-1. Sign up at neon.tech and create a project in a US East region, close to Vercel's default region.
-2. On the dashboard's **Connection details**, copy two connection strings:
-   - **Pooled** (the host contains `-pooler`): the app uses this. Add `&pgbouncer=true&connection_limit=1` to the end. This is **`DATABASE_URL`**:
-     `postgresql://USER:PASS@ep-xxx-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require&pgbouncer=true&connection_limit=1`
-   - **Direct** (no `-pooler`): used only for migrations, from your own computer (step 8).
+The project is in `us-west-2`, so the app's functions run in Vercel's `pdx1` region (Portland), next to it (set in `vercel.json`).
+
+**You:** in the Supabase dashboard, click **Connect** at the top of the project, choose **Session pooler**, and copy the URI. Put your database password in it (Project Settings → Database → Reset password if you don't have it), and add `?sslmode=require&connection_limit=1` to the end. This is **`DATABASE_URL`**:
+
+`postgresql://postgres.vxyyqhyhdkgqzpyvxlld:YOUR_PASSWORD@aws-0-us-west-2.pooler.supabase.com:5432/postgres?sslmode=require&connection_limit=1`
+
+(Copy the host from the dashboard rather than this example; it may be `aws-1-…`.) Use the session pooler, not the direct connection: the direct host is IPv6-only and Vercel can't reach it. The same URL works for migrations.
+
+The app only talks to the database through Prisma, never through Supabase's Data API. A migration turns on row-level security for every table and revokes the `anon` and `authenticated` roles, so the public API key can't read anything.
 
 ## 3. Email (Resend)
 
@@ -79,47 +85,37 @@ Alerts (a card can't be built, a provider is down, a settlement is held) go to:
 
 ## 7. Deploy on Vercel
 
-1. **Get the code onto `main`.** All the work is on the branch `claude/eloquent-dijkstra-39ksyu`, and Vercel deploys production from `main`. Merge it on GitHub, or ask me to open a pull request.
-2. At vercel.com, **upgrade to Pro**. Hobby only allows daily scheduled jobs, and the lock job must run every minute.
-3. **Add New → Project** → import `nsteinert228-hash/game`. Keep the defaults: framework Next.js, build command `npm run build`.
-4. Before the first deploy, open **Environment Variables** and add these for **Production**:
+1. **You: let Vercel see the repo.** At github.com/settings/installations, configure the **Vercel** app and give it access to `nsteinert228-hash/game` (or install it if it isn't there). Then in Vercel, **daily-pick → Settings → Git → Connect Git Repository** → `nsteinert228-hash/game`. Production branch: `main`.
+2. **You: add the remaining variables** under **daily-pick → Settings → Environment Variables**, for **Production** only (previews would otherwise write to the production database). Mark secrets as Sensitive. The full list:
 
    | Name | Value |
    | --- | --- |
-   | `DATABASE_URL` | Pooled Neon URL from step 2 |
-   | `APP_URL` | `https://your-domain` |
-   | `AUTH_SECRET` | From step 6 |
-   | `CRON_SECRET` | From step 6 |
-   | `IP_HASH_SALT` | From step 6 |
-   | `SMTP_URL`, `EMAIL_FROM`, `EMAIL_TRANSPORT` | From step 3 |
-   | `DATA_PROVIDER`, `BALLDONTLIE_API_KEY` | From step 4 |
+   | `DATABASE_URL` | Session pooler URL from step 2 (**you**) |
+   | `APP_URL` | Set. Change it to `https://your-domain` once the domain is attached |
+   | `AUTH_SECRET`, `CRON_SECRET`, `IP_HASH_SALT` | Set (generated) |
+   | `SMTP_URL`, `EMAIL_FROM` | From step 3 (**you**). `EMAIL_TRANSPORT` is set |
+   | `BALLDONTLIE_API_KEY` | From step 4 (**you**). `DATA_PROVIDER` is set |
    | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | From step 5, if used |
    | `ALERT_EMAILS`, `ALERT_WEBHOOK_URL` | From step 6 |
 
    **Do not set** `ENABLE_DEV_OUTBOX`, `DISABLE_RATE_LIMITS`, `FIXTURE_DIR` or `RECORD_FIXTURES_DIR` in production.
-5. Click **Deploy**.
-6. **Settings → Domains**: add your domain and follow the DNS instructions.
-7. **Settings → Cron Jobs**: you should see six jobs from `vercel.json` (lock every minute, generate every 30 minutes, monitor and settle every 10, reminders every 15, and a daily leaderboard rebuild).
+3. **You: merge PR #1 into `main`.** That triggers the first production deploy. Its build runs `prisma migrate deploy` first (only for production builds), which creates the tables in Supabase. Later migrations apply the same way on each production deploy.
+4. **Settings → Domains**: add your domain and follow the DNS instructions, then update `APP_URL` and redeploy.
+5. **Settings → Cron Jobs**: you should see six jobs from `vercel.json` (lock every minute, generate every 30 minutes, monitor and settle every 10, reminders every 15, and a daily leaderboard rebuild).
 
-## 8. Set up the database (from your computer)
+## 8. Database migrations
 
-Clone the repo, run `npm install`, then create the tables. Use the **direct** (non-pooled) Neon URL:
-
-```bash
-DATABASE_URL="postgresql://USER:PASS@ep-xxx.us-east-2.aws.neon.tech/neondb?sslmode=require" npm run db:migrate
-```
-
-Repeat this command whenever a change includes a new migration in `prisma/migrations`.
+Nothing to do: production builds run `prisma migrate deploy`. If a build fails at that step, the old deployment stays live; check the build log.
 
 Don't run `npm run db:seed` against production. It's for local development only.
 
 ## 9. First sign-in and admin
 
 1. Open your site, sign in with your email and finish the profile.
-2. Make your account an admin (again with the direct URL):
+2. Make your account an admin: ask me (I can run it through the Supabase connection), or from your computer:
 
 ```bash
-DATABASE_URL="<direct Neon URL>" npm run make-admin -- you@your-domain
+DATABASE_URL="<session pooler URL>" npm run make-admin -- you@your-domain
 ```
 
 3. Reload. **Profile → Admin** opens the admin console.
@@ -180,13 +176,16 @@ On days with no games, players see "No card today". To stop the daily no-card al
 ## Checklist
 
 - [ ] Domain bought; `APP_URL` decided
-- [ ] Neon project; pooled and direct URLs saved
+- [x] Supabase project (us-west-2)
+- [ ] Session pooler `DATABASE_URL` added to Vercel
 - [ ] Resend domain verified; `SMTP_URL` and `EMAIL_FROM` ready
 - [ ] balldontlie GOAT for NFL and NBA; API key
 - [ ] (Optional) Google OAuth client with the redirect URI
-- [ ] `AUTH_SECRET`, `CRON_SECRET`, `IP_HASH_SALT` generated; alert addresses
-- [ ] Branch merged into `main`
-- [ ] Vercel Pro; project imported; environment variables set; deployed; domain attached
-- [ ] `npm run db:migrate` with the direct URL
+- [x] `AUTH_SECRET`, `CRON_SECRET`, `IP_HASH_SALT` generated and set
+- [ ] Alert addresses
+- [x] Vercel Pro; project `daily-pick` created
+- [ ] Vercel GitHub app can see the repo; Git connected
+- [ ] Remaining variables set
+- [ ] PR #1 merged into `main`; deployed (migrations run in the build); domain attached
 - [ ] Signed in; `npm run make-admin`; admin Pipeline page shows jobs running
 - [ ] First card published and settled without intervention
