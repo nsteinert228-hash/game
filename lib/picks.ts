@@ -1,13 +1,14 @@
 /**
- * Pick submission (spec 8): enforced in one database transaction.
+ * Pick submission (spec 8) and sitting a card out: each enforced in one
+ * database transaction.
  */
 import crypto from "node:crypto";
-import { gameConfig } from "@/config/game";
+import { gameConfig, stopPoints } from "@/config/game";
 import { prisma, type Db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { seasonStartDay } from "@/lib/gameday";
 import { consecutiveSafeFromHistory, isSafeMultiplier, isSafeStopAllowed } from "@/lib/scoring";
-import type { Pick as PickRow } from "@prisma/client";
+import type { Pick as PickRow, Prisma } from "@prisma/client";
 
 export interface SubmitPickInput {
   userId: string;
@@ -20,7 +21,7 @@ export interface SubmitPickInput {
 
 export function hashIp(ip: string | null | undefined): string | null {
   if (!ip) return null;
-  const salt = process.env.IP_HASH_SALT ?? "daily-pick";
+  const salt = process.env.IP_HASH_SALT ?? "ball-up-top";
   return crypto.createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
 }
 
@@ -54,7 +55,7 @@ export async function pickEligibility(db: Db, userId: string, gameDay: string): 
     consecutiveSafePicks: n,
     reason: allowed
       ? null
-      : `You've taken the ${safe?.multiplier}x stop on your last ${n} cards. Pick a bigger line today to keep playing it safe later.`,
+      : `You took ${safe ? stopPoints(safe.multiplier) : "the lowest stop"} on your last ${n} picks, so it's not available on this card.`,
   };
 }
 
@@ -66,22 +67,34 @@ export function isAdult(dateOfBirth: Date, now: Date, minAge = 18): boolean {
   return age >= minAge;
 }
 
+/** The player must exist and have finished their profile. */
+async function requirePlayer(tx: Prisma.TransactionClient, userId: string, verb: string): Promise<void> {
+  const user = await tx.user.findUnique({ where: { id: userId } });
+  if (!user || user.deletedAt) throw new AppError("unauthorized", `Sign in to ${verb}`);
+  if (!user.displayName || !user.dateOfBirth || !user.ageConfirmedAt || !user.region)
+    throw new AppError("profile_incomplete", "Finish setting up your profile first");
+}
+
+/**
+ * Lock the card row so a lock/void cannot interleave with this change, and
+ * check it is open and before its scheduled start on the server clock.
+ */
+async function lockOpenCard(tx: Prisma.TransactionClient, cardId: string, now: Date): Promise<{ id: string; gameDay: string }> {
+  const rows = await tx.$queryRaw<{ id: string; status: string; startsAt: Date; gameDay: string }[]>`
+    SELECT id, status::text AS status, "startsAt", "gameDay" FROM "Card" WHERE id = ${cardId}::uuid FOR UPDATE`;
+  const card = rows[0];
+  if (!card) throw new AppError("not_found", "Card not found");
+  if (now.getTime() >= new Date(card.startsAt).getTime()) throw new AppError("card_locked", "This card is locked");
+  if (card.status !== "open") throw new AppError("card_not_open", `This card is ${card.status}`);
+  return { id: card.id, gameDay: card.gameDay };
+}
+
 export async function submitPick(input: SubmitPickInput): Promise<PickRow> {
   const now = input.now ?? new Date();
   return prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({ where: { id: input.userId } });
-    if (!user || user.deletedAt) throw new AppError("unauthorized", "Sign in to pick");
-    if (!user.displayName || !user.dateOfBirth || !user.ageConfirmedAt || !user.region)
-      throw new AppError("profile_incomplete", "Finish setting up your profile first");
-
-    // Lock the card row so a lock/void cannot interleave with this submission.
-    const rows = await tx.$queryRaw<{ id: string; status: string; startsAt: Date; gameDay: string }[]>`
-      SELECT id, status::text AS status, "startsAt", "gameDay" FROM "Card" WHERE id = ${input.cardId}::uuid FOR UPDATE`;
-    const card = rows[0];
-    if (!card) throw new AppError("not_found", "Card not found");
-    // 1. Open and before the scheduled start on the server clock.
-    if (now.getTime() >= new Date(card.startsAt).getTime()) throw new AppError("card_locked", "This card is locked");
-    if (card.status !== "open") throw new AppError("card_not_open", `This card is ${card.status}`);
+    await requirePlayer(tx, input.userId, "pick");
+    // 1. Open and before the scheduled start.
+    const card = await lockOpenCard(tx, input.cardId, now);
 
     // 2. The stop belongs to the card.
     const stop = await tx.cardStop.findFirst({ where: { id: input.cardStopId, cardId: card.id } });
@@ -90,15 +103,16 @@ export async function submitPick(input: SubmitPickInput): Promise<PickRow> {
     // 3. Parking rule.
     if (isSafeMultiplier(stop.multiplier)) {
       const n = await consecutiveSafeBefore(tx, input.userId, card.gameDay);
-      if (!isSafeStopAllowed(n)) throw new AppError("safe_stop_disabled", `The ${stop.multiplier}x stop is not available to you on this card`);
+      if (!isSafeStopAllowed(n)) throw new AppError("safe_stop_disabled", `The ${stopPoints(stop.multiplier)} stop is not available to you on this card`);
     }
 
-    // 4. Upsert the pick and append a revision.
+    // 4. Upsert the pick, clear any earlier "sit out", and append a revision.
     const pick = await tx.pick.upsert({
       where: { userId_cardId: { userId: input.userId, cardId: card.id } },
       create: { userId: input.userId, cardId: card.id, cardStopId: stop.id, submittedAt: now },
       update: { cardStopId: stop.id, submittedAt: now },
     });
+    await tx.abstention.deleteMany({ where: { userId: input.userId, cardId: card.id } });
     await tx.pickRevision.create({
       data: {
         pickId: pick.id,
@@ -111,6 +125,39 @@ export async function submitPick(input: SubmitPickInput): Promise<PickRow> {
       },
     });
     return pick;
+  });
+}
+
+export type SitOutInput = Omit<SubmitPickInput, "cardStopId">;
+
+/**
+ * Sit a card out: withdraw any pick on it and record the choice. Allowed
+ * until the card locks, like a pick. It scores nothing and leaves the streak
+ * and the parking-rule count exactly as they were.
+ */
+export async function sitOut(input: SitOutInput): Promise<void> {
+  const now = input.now ?? new Date();
+  await prisma.$transaction(async (tx) => {
+    await requirePlayer(tx, input.userId, "play");
+    const card = await lockOpenCard(tx, input.cardId, now);
+    // The revision log is append-only and keeps the withdrawn pick's rows.
+    await tx.pick.deleteMany({ where: { userId: input.userId, cardId: card.id } });
+    await tx.abstention.upsert({
+      where: { userId_cardId: { userId: input.userId, cardId: card.id } },
+      create: { userId: input.userId, cardId: card.id },
+      update: {},
+    });
+    await tx.pickRevision.create({
+      data: {
+        pickId: null,
+        userId: input.userId,
+        cardId: card.id,
+        cardStopId: null,
+        submittedAt: now,
+        ipHash: hashIp(input.ip),
+        userAgent: input.userAgent?.slice(0, 500) ?? null,
+      },
+    });
   });
 }
 

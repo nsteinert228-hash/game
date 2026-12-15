@@ -7,7 +7,7 @@ export function ShareButton({ url, text, className = "" }: { url: string; text: 
     const full = new URL(url, window.location.origin).toString();
     if (navigator.share) {
       try {
-        await navigator.share({ title: "Daily Pick", text, url: full });
+        await navigator.share({ title: "Ball Up Top", text, url: full });
         return;
       } catch {
         /* cancelled or unsupported: fall back to copy */
@@ -22,7 +22,7 @@ export function ShareButton({ url, text, className = "" }: { url: string; text: 
     setTimeout(() => setCopied(false), 2000);
   }
   return (
-    <button type="button" onClick={share} className={`rounded-xl border border-line px-4 py-3 font-semibold hover:bg-panel-2 ${className}`}>
+    <button type="button" onClick={share} className={`btn btn-line ${className}`}>
       {copied ? "Link copied" : "Share result"}
     </button>
   );

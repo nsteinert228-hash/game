@@ -4,7 +4,7 @@
  *
  *   npm run backtest -- [--dir fixtures/backtest] [--days 40]
  *
- * Uses BACKTEST_DATABASE_URL (default: the local dailypick_backtest database)
+ * Uses BACKTEST_DATABASE_URL (default: the local balluptop_backtest database)
  * and wipes its cards and picks first.
  */
 const args = process.argv.slice(2);
@@ -12,7 +12,7 @@ const arg = (n: string, d: string) => {
   const i = args.indexOf(`--${n}`);
   return i >= 0 ? args[i + 1] : d;
 };
-process.env.DATABASE_URL = process.env.BACKTEST_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/dailypick_backtest";
+process.env.DATABASE_URL = process.env.BACKTEST_DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/balluptop_backtest";
 process.env.EMAIL_TRANSPORT = "memory";
 (process.env as Record<string, string>).NODE_ENV = "test"; // quiet logs
 

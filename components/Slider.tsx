@@ -1,5 +1,6 @@
 "use client";
 import { useRef } from "react";
+import { stopPoints } from "@/config/game";
 import type { StopView } from "@/lib/views";
 
 export interface SliderProps {
@@ -14,12 +15,11 @@ export interface SliderProps {
   showShares?: boolean;
 }
 
-const fmt = (m: number) => `${m}x`;
-
 /**
  * Discrete, snapping line slider. Underneath it is a native radio group, so
  * arrow keys, tab order and screen readers work without extra code; pointer
- * dragging on the track snaps to the nearest enabled stop.
+ * dragging on the track snaps to the nearest enabled stop. The thumb is the ball.
+ * Each stop is labelled with the points it is worth and the line to beat.
  */
 export function Slider({ stops, value, onChange, disabledIds = [], readOnly, statLabel, name = "stop", showShares }: SliderProps) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -48,21 +48,9 @@ export function Slider({ stops, value, onChange, disabledIds = [], readOnly, sta
   return (
     <fieldset className="select-none" disabled={readOnly}>
       <legend className="sr-only">Choose your line</legend>
-      <div className="mb-5 flex items-end justify-between gap-3" aria-live="polite">
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-widest text-muted">Over</div>
-          <div className="font-display text-5xl leading-none tabular">{selected ? selected.line : "–"}</div>
-          <div className="mt-1 text-sm text-muted">{statLabel}</div>
-        </div>
-        <div className="text-right">
-          <div className="text-xs font-semibold uppercase tracking-widest text-muted">Pays</div>
-          <div className="font-display text-5xl leading-none text-accent tabular">{selected ? fmt(selected.multiplier) : "–"}</div>
-        </div>
-      </div>
-
       <div
         ref={trackRef}
-        className={`relative mx-4 h-14 touch-none ${readOnly ? "" : "cursor-pointer"}`}
+        className={`relative mx-4 h-11 touch-none ${readOnly ? "" : "cursor-pointer"}`}
         onPointerDown={(e) => {
           if (readOnly) return;
           dragging.current = true;
@@ -73,19 +61,20 @@ export function Slider({ stops, value, onChange, disabledIds = [], readOnly, sta
         onPointerUp={() => (dragging.current = false)}
         onPointerCancel={() => (dragging.current = false)}
       >
-        <div aria-hidden="true" className="absolute top-1/2 h-2 w-full -translate-y-1/2 rounded-full bg-panel-2" />
+        <div aria-hidden="true" className="absolute top-1/2 h-px w-full -translate-y-1/2 bg-line" />
         <div
           aria-hidden="true"
-          className="absolute top-1/2 h-2 -translate-y-1/2 rounded-full bg-gradient-to-r from-accent/40 to-accent transition-[width] duration-150"
+          className="absolute top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-text transition-[width] duration-200 ease-out"
           style={{ width: `${idx >= 0 ? pct(idx) : 0}%` }}
         />
         {stops.map((s, i) => {
           const disabled = disabledIds.includes(s.id);
           const checked = s.id === value;
+          const passed = idx >= 0 && i < idx;
           return (
             <label
               key={s.id}
-              className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+              className="absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
               style={{ left: `${pct(i)}%` }}
             >
               <input
@@ -96,20 +85,22 @@ export function Slider({ stops, value, onChange, disabledIds = [], readOnly, sta
                 disabled={disabled || readOnly}
                 onChange={() => onChange?.(s.id)}
                 className="peer sr-only"
-                aria-label={`Over ${s.line} ${statLabel}, pays ${fmt(s.multiplier)}${disabled ? " (not available today)" : ""}`}
+                aria-label={`Over ${s.line} ${statLabel}, worth ${stopPoints(s.multiplier)}${disabled ? " (not available today)" : ""}`}
               />
               <span
                 aria-hidden="true"
-                className={`block rounded-full border-2 transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-accent/60 ${
+                className={`block rounded-full transition-all duration-200 ease-out peer-focus-visible:ring-2 peer-focus-visible:ring-text peer-focus-visible:ring-offset-4 peer-focus-visible:ring-offset-ink ${
                   checked
-                    ? "h-9 w-9 border-accent bg-accent shadow-[0_0_24px_rgba(200,245,59,0.45)]"
+                    ? "h-8 w-8 bg-accent shadow-[0_8px_18px_-8px_var(--color-accent)]"
                     : disabled
-                      ? "h-5 w-5 border-line bg-ink opacity-40"
+                      ? "h-2.5 w-2.5 border border-line bg-ink"
                       : s.hit === true
-                        ? "h-5 w-5 border-hit bg-hit/30"
+                        ? "h-3 w-3 bg-hit"
                         : s.hit === false
-                          ? "h-5 w-5 border-miss bg-miss/20"
-                          : "h-5 w-5 border-line bg-panel"
+                          ? "h-3 w-3 border border-miss bg-ink"
+                          : passed
+                            ? "h-3 w-3 bg-text"
+                            : "h-3 w-3 border border-muted bg-ink"
                 }`}
               />
             </label>
@@ -117,16 +108,19 @@ export function Slider({ stops, value, onChange, disabledIds = [], readOnly, sta
         })}
       </div>
 
-      <div className="relative mx-4 mt-1 h-12" aria-hidden="true">
-        {stops.map((s, i) => (
-          <div key={s.id} className="absolute -translate-x-1/2 text-center" style={{ left: `${pct(i)}%` }}>
-            <div className={`text-sm font-bold tabular ${s.id === value ? "text-accent" : disabledIds.includes(s.id) ? "text-muted/40 line-through" : "text-text"}`}>
-              {fmt(s.multiplier)}
+      <div className={`relative mx-4 ${showShares ? "h-14" : "h-9"}`} aria-hidden="true">
+        {stops.map((s, i) => {
+          const disabled = disabledIds.includes(s.id);
+          return (
+            <div key={s.id} className="absolute -translate-x-1/2 text-center" style={{ left: `${pct(i)}%` }}>
+              <div className={`text-sm tabular ${s.id === value ? "font-bold text-text" : disabled ? "text-muted/50 line-through" : "font-medium text-text"}`}>
+                {stopPoints(s.multiplier)}
+              </div>
+              <div className="text-[11px] text-muted tabular">&gt;{s.line}</div>
+              {showShares && s.share != null && <div className="text-[11px] font-semibold tabular">{Math.round(s.share * 100)}%</div>}
             </div>
-            <div className="text-[11px] text-muted tabular">{s.line}</div>
-            {showShares && s.share != null && <div className="text-[11px] font-semibold text-muted tabular">{Math.round(s.share * 100)}%</div>}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </fieldset>
   );

@@ -13,14 +13,14 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: dailypick
+          POSTGRES_DB: balluptop
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dailypick
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dailypick_test
-      E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dailypick_e2e
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/balluptop
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/balluptop_test
+      E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/balluptop_e2e
       AUTH_SECRET: ci-secret-not-for-production-0123456789
       DATA_PROVIDER: fixture
       EMAIL_TRANSPORT: memory

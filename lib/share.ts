@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { formatMultiplier } from "@/config/game";
+import { stopPoints } from "@/config/game";
 import { tierFor } from "@/lib/scoring";
 import { statLabel } from "@/lib/views";
 
@@ -10,7 +10,8 @@ export interface ShareData {
   playerName: string;
   matchup: string;
   statLine: string;
-  multiplier: string;
+  /** Points the pick is worth before the streak tier: 50, 100, 200… */
+  worth: number;
   result: "pending" | "hit" | "miss" | "void";
   finalStatValue: number | null;
   points: number | null;
@@ -35,7 +36,7 @@ export async function loadShare(pickId: string, now = new Date()): Promise<Share
     playerName: p.card.playerName,
     matchup: `${p.card.awayTeam} @ ${p.card.homeTeam}`,
     statLine: `Over ${p.cardStop.line} ${statLabel(p.card.statType).plural}`,
-    multiplier: formatMultiplier(p.cardStop.multiplier),
+    worth: stopPoints(p.cardStop.multiplier),
     result: p.result,
     finalStatValue: p.card.status === "settled" ? p.card.finalStatValue : null,
     points: p.pointsAwarded,

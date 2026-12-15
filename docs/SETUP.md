@@ -2,7 +2,7 @@
 
 This takes about an hour, most of it waiting on DNS and account sign-ups. Steps 1–6 create accounts and collect values; step 7 deploys.
 
-**Already done:** the Vercel project `daily-pick` exists on the Pro team, and these Production variables are set: `APP_URL` (`https://daily-pick.vercel.app` for now), `DATA_PROVIDER=balldontlie`, `EMAIL_TRANSPORT=smtp`, and randomly generated `AUTH_SECRET`, `CRON_SECRET` and `IP_HASH_SALT`. The Supabase project exists and is empty. What's left is marked **You:** below. Keep a scratch note of the values as you go. **Never commit them to the repo.**
+**Status:** this has all been done once. Ball Up Top is live at https://www.balluptop.run, deploying from `main`. The guide is kept for reference and for rebuilding the setup. The Vercel project is still named `daily-pick` (the app's first name); renaming it is optional and changes its `*.vercel.app` address. Steps marked **You:** need a person. **Never commit secret values to the repo.**
 
 Prices are from the time of writing; check the current ones.
 
@@ -21,7 +21,7 @@ Prices are from the time of writing; check the current ones.
 You need a domain before email will work, because email providers only send from a domain you've verified.
 
 1. Buy one, from Vercel (Domains → Buy) or any registrar.
-2. Decide the site address, e.g. `https://dailypick.example`. This becomes **`APP_URL`** (no trailing slash).
+2. Decide the site address, e.g. `https://balluptop.example`. This becomes **`APP_URL`** (no trailing slash).
 
 ## 2. Database (Supabase)
 
@@ -41,7 +41,7 @@ The app only talks to the database through Prisma, never through Supabase's Data
 2. **API Keys → Create** (permission: sending access). Copy the key, which starts with `re_`.
 3. Your values:
    - `SMTP_URL` = `smtps://resend:re_YOUR_KEY@smtp.resend.com:465`
-   - `EMAIL_FROM` = `Daily Pick <noreply@your-domain>`
+   - `EMAIL_FROM` = `Ball Up Top <noreply@your-domain>`
    - `EMAIL_TRANSPORT` = `smtp`
 
 Mind the 100/day limit on the free tier. Sign-in links and alerts are small, but reminder and result emails (which players opt into) count too. Upgrade once you have more than a few dozen active players.
@@ -61,7 +61,7 @@ Email magic links work without this. To add "Continue with Google":
 2. **APIs & Services → OAuth consent screen**: choose External, fill in the app name and support email, and add your domain. Publish the app; while it's in "Testing", only listed test users can sign in.
 3. **Credentials → Create credentials → OAuth client ID** → Web application.
    - Authorized JavaScript origin: your `APP_URL`
-   - Authorized redirect URI: `APP_URL/api/auth/callback/google`, e.g. `https://dailypick.example/api/auth/callback/google`
+   - Authorized redirect URI: `APP_URL/api/auth/callback/google`, e.g. `https://balluptop.example/api/auth/callback/google`
 4. Copy the client ID and secret: **`AUTH_GOOGLE_ID`** and **`AUTH_GOOGLE_SECRET`**.
 
 The Google button only appears when both are set.
@@ -99,7 +99,7 @@ Alerts (a card can't be built, a provider is down, a settlement is held) go to:
    | `ALERT_EMAILS`, `ALERT_WEBHOOK_URL` | From step 6 |
 
    **Do not set** `ENABLE_DEV_OUTBOX`, `DISABLE_RATE_LIMITS`, `FIXTURE_DIR` or `RECORD_FIXTURES_DIR` in production.
-3. **You: merge PR #1 into `main`.** That triggers the first production deploy. Its build runs `prisma migrate deploy` first (only for production builds), which creates the tables in Supabase. Later migrations apply the same way on each production deploy.
+3. **You: merge into `main`.** That triggers a production deploy. Its build runs `prisma migrate deploy` first (only for production builds), which creates the tables in Supabase. Later migrations apply the same way on each production deploy.
 4. **Settings → Domains**: add your domain and follow the DNS instructions, then update `APP_URL` and redeploy.
 5. **Settings → Cron Jobs**: you should see six jobs from `vercel.json` (lock every minute, generate every 30 minutes, monitor and settle every 10, reminders every 15, and a daily leaderboard rebuild).
 
@@ -141,7 +141,7 @@ Recording must run on your computer: Vercel can't save files. This captures real
 1. Create `.env.local`. It isn't committed and overrides `.env`:
 
    ```
-   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dailypick
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/balluptop
    DATA_PROVIDER=balldontlie
    BALLDONTLIE_API_KEY=your key
    RECORD_FIXTURES_DIR=fixtures/recorded
@@ -173,17 +173,14 @@ On days with no games, players see "No card today". To stop the daily no-card al
 
 ## Checklist
 
-- [ ] Domain bought; `APP_URL` decided
-- [x] Supabase project (us-west-2)
-- [ ] Session pooler `DATABASE_URL` added to Vercel
-- [ ] Resend domain verified; `SMTP_URL` and `EMAIL_FROM` ready
-- [x] balldontlie GOAT for NBA; API key
+- [x] Domain bought (`balluptop.run`); `APP_URL` is `https://www.balluptop.run`
+- [x] Supabase project (us-west-2); session pooler `DATABASE_URL` in Vercel
+- [x] Resend domain verified; `SMTP_URL` and `EMAIL_FROM` set
+- [x] balldontlie GOAT for NBA; API key set
 - [ ] (Optional) Google OAuth client with the redirect URI
 - [x] `AUTH_SECRET`, `CRON_SECRET`, `IP_HASH_SALT` generated and set
-- [ ] Alert addresses
-- [x] Vercel Pro; project `daily-pick` created
-- [ ] Vercel GitHub app can see the repo; Git connected
-- [ ] Remaining variables set
-- [ ] PR #1 merged into `main`; deployed (migrations run in the build); domain attached
-- [ ] Signed in; `npm run make-admin`; admin Pipeline page shows jobs running
-- [ ] First card published and settled without intervention
+- [ ] (Optional) Alert addresses
+- [x] Vercel Pro; project created and connected to the repo; deploys from `main`
+- [x] Signed in; admin account made; admin Pipeline page shows jobs running
+- [x] First card published
+- [ ] A card settled without intervention

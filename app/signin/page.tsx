@@ -5,6 +5,7 @@ import { signIn, googleEnabled } from "@/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { AppError } from "@/lib/errors";
 import { currentUser } from "@/lib/session";
+import { Logo } from "@/components/Logo";
 
 export const metadata = { title: "Sign in" };
 
@@ -55,36 +56,37 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   };
 
   return (
-    <div className="mt-6 space-y-6">
+    <div className="animate-rise mt-8 space-y-7">
       <div>
-        <h1 className="font-display text-3xl">Lock in your pick</h1>
-        <p className="mt-2 text-muted">Free to play. One pick a day. Sign in with a link — no password.</p>
+        <Logo className="mb-6 h-14" />
+        <h1 className="font-display text-4xl font-semibold tracking-[-0.03em]">Sign in</h1>
+        <p className="mt-3 text-muted">Free to play. We&apos;ll email you a link, so there&apos;s no password.</p>
       </div>
       {sp.error && (
-        <p role="alert" className="rounded-xl bg-miss/15 px-3 py-2 text-sm text-miss">
+        <p role="alert" className="rounded-xl bg-miss/10 px-3 py-2 text-sm text-miss">
           {errors[sp.error] ?? "Something went wrong. Try again."}
         </p>
       )}
       <form action={emailSignIn} className="space-y-3">
         <label className="block">
-          <span className="text-sm font-semibold">Email</span>
+          <span className="eyebrow">Email</span>
           <input
             name="email"
             type="email"
             required
             autoComplete="email"
             inputMode="email"
-            className="mt-1 block w-full rounded-xl border border-line bg-panel px-4 py-3 text-lg"
+            className="field mt-2 !text-lg"
             placeholder="you@example.com"
           />
         </label>
-        <button type="submit" className="w-full rounded-2xl bg-accent px-5 py-4 text-lg font-bold text-accent-ink">
+        <button type="submit" className="btn btn-solid w-full text-lg">
           Email me a sign-in link
         </button>
       </form>
       {googleEnabled && (
         <form action={googleSignIn}>
-          <button type="submit" className="w-full rounded-2xl border border-line px-5 py-4 font-semibold hover:bg-panel-2">
+          <button type="submit" className="btn btn-line w-full">
             Continue with Google
           </button>
         </form>

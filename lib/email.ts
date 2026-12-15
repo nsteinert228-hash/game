@@ -35,7 +35,7 @@ export async function sendEmail(msg: EmailMessage): Promise<void> {
   }
   transporter ??= nodemailer.createTransport(process.env.SMTP_URL!);
   await transporter.sendMail({
-    from: process.env.EMAIL_FROM ?? "Daily Pick <noreply@example.com>",
+    from: process.env.EMAIL_FROM ?? "Ball Up Top <noreply@example.com>",
     to: msg.to,
     subject: msg.subject,
     text: msg.text,

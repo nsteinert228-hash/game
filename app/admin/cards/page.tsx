@@ -40,7 +40,7 @@ export default function AdminCards() {
             <tr key={c.id} className="border-t border-line">
               <td className="py-2 tabular">{c.gameDay}</td>
               <td>
-                <a href={`/admin/cards/${c.id}`} className="text-accent underline">{c.playerName}</a>{" "}
+                <a href={`/admin/cards/${c.id}`} className="text-accent-strong underline">{c.playerName}</a>{" "}
                 <span className="text-muted">{c.statType} · {c.awayTeam} @ {c.homeTeam}</span>
               </td>
               <td>{fmtTime(c.startsAt)}</td>

@@ -86,8 +86,7 @@ model User {
   sessions      Session[]
   picks         Pick[]
   pickRevisions PickRevision[]
-  leagues       LeagueMember[]
-  ownedLeagues  League[]
+  abstentions   Abstention[]
   leaderboard   LeaderboardEntry[]
 }
 
@@ -173,6 +172,7 @@ model Card {
 
   stops       CardStop[]
   picks       Pick[]
+  abstentions Abstention[]
   replaces    Card?      @relation("Replacement", fields: [replacesCardId], references: [id])
   replacedBy  Card[]     @relation("Replacement")
 
@@ -242,60 +242,53 @@ model Pick {
   user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   card     Card           @relation(fields: [cardId], references: [id], onDelete: Cascade)
   cardStop CardStop       @relation(fields: [cardStopId], references: [id])
-  revisions PickRevision[]
 
   @@unique([userId, cardId])
   @@index([cardId])
 }
 
-/// Append-only log of every pick submission and change.
+/// Append-only log of every pick submission and change, including sitting out.
+/// A database trigger forbids UPDATE and DELETE on this table.
 model PickRevision {
   id          String   @id @default(uuid()) @db.Uuid
-  pickId      String   @db.Uuid
+  /// The pick this revision wrote; null for a "sit this one out" revision.
+  /// Not a foreign key: a pick withdrawn by sitting out is deleted, and its
+  /// revisions must stay exactly as written.
+  pickId      String?  @db.Uuid
   userId      String   @db.Uuid
   cardId      String   @db.Uuid
-  cardStopId  String   @db.Uuid
+  /// Null for a "sit this one out" revision.
+  cardStopId  String?  @db.Uuid
   submittedAt DateTime
   ipHash      String?
   userAgent   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  pick Pick @relation(fields: [pickId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
 }
 
-// ---------------------------------------------------------------------------
-// Competition
-
-model League {
-  id         String   @id @default(uuid()) @db.Uuid
-  name       String
-  inviteCode String   @unique
-  ownerId    String   @db.Uuid
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  owner   User           @relation(fields: [ownerId], references: [id])
-  members LeagueMember[]
-}
-
-model LeagueMember {
+/// The player chose to sit a card out: no points, no steps, streak unchanged.
+/// Scoring ignores this table; a card with no pick is treated the same way.
+/// It records the choice so the app can show it and skip the pick reminder.
+model Abstention {
   id        String   @id @default(uuid()) @db.Uuid
-  leagueId  String   @db.Uuid
   userId    String   @db.Uuid
-  joinedAt  DateTime @default(now())
+  cardId    String   @db.Uuid
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  league League @relation(fields: [leagueId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
-  @@unique([leagueId, userId])
-  @@index([userId])
+  @@unique([userId, cardId])
+  @@index([cardId])
 }
+
+// ---------------------------------------------------------------------------
+// Competition
 
 /// Derived from picks; never the source of truth.
 model LeaderboardEntry {

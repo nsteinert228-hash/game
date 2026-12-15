@@ -2,7 +2,7 @@
  * send-reminders (spec 5): pick reminders before lock and next-morning
  * result emails, for users who opted in. Each is sent at most once.
  */
-import { gameConfig } from "@/config/game";
+import { gameConfig, stopPoints } from "@/config/game";
 import { pipelineConfig as P } from "@/config/pipeline";
 import { prisma } from "@/lib/db";
 import { appUrl, sendEmail } from "@/lib/email";
@@ -20,7 +20,14 @@ export async function sendReminders(now: Date): Promise<{ reminders: number; res
   const open = await prisma.card.findMany({ where: { status: "open", startsAt: { gt: now, lte: windowEnd } } });
   for (const card of open) {
     const users = await prisma.user.findMany({
-      where: { deletedAt: null, emailVerified: { not: null }, displayName: { not: null }, picks: { none: { cardId: card.id } } },
+      // No reminder for players who already picked or chose to sit this card out.
+      where: {
+        deletedAt: null,
+        emailVerified: { not: null },
+        displayName: { not: null },
+        picks: { none: { cardId: card.id } },
+        abstentions: { none: { cardId: card.id } },
+      },
       select: { id: true, email: true, notificationPrefs: true },
     });
     for (const u of users) {
@@ -47,7 +54,7 @@ export async function sendReminders(now: Date): Promise<{ reminders: number; res
       for (const p of picks) {
         if (!parsePrefs(p.user.notificationPrefs).resultEmail) continue;
         if (!(await claimNotification(p.userId, "result", card.id))) continue;
-        const line = `Over ${p.cardStop.line} ${label(card.statType)} at ${p.cardStop.multiplier}x`;
+        const line = `Over ${p.cardStop.line} ${label(card.statType)} for ${stopPoints(p.cardStop.multiplier)}`;
         const text =
           p.result === "void"
             ? `Yesterday's card was voided (${card.voidReason ?? "void"}). Your streak is unchanged.`

@@ -83,15 +83,17 @@ export interface GameConfig {
 }
 
 export const gameConfig: GameConfig = {
-  CONFIG_VERSION: "2026.1",
+  CONFIG_VERSION: "2026.2",
   BASE_POINTS: 100,
+  // Decided: every hit from 1x to 5x is worth one step toward the next streak
+  // tier. A 0.5x hit scores points but no step, and sitting out changes nothing.
   STOPS: [
     { multiplier: 0.5, targetProbability: 0.85, streakSteps: 0, isSafe: true },
     { multiplier: 1, targetProbability: 0.5, streakSteps: 1, isSafe: false },
     { multiplier: 2, targetProbability: 0.25, streakSteps: 1, isSafe: false },
-    { multiplier: 3, targetProbability: 0.165, streakSteps: 2, isSafe: false },
-    { multiplier: 4, targetProbability: 0.125, streakSteps: 2, isSafe: false },
-    { multiplier: 5, targetProbability: 0.1, streakSteps: 2, isSafe: false },
+    { multiplier: 3, targetProbability: 0.165, streakSteps: 1, isSafe: false },
+    { multiplier: 4, targetProbability: 0.125, streakSteps: 1, isSafe: false },
+    { multiplier: 5, targetProbability: 0.1, streakSteps: 1, isSafe: false },
   ],
   MAIN_MULTIPLIER: 1,
   MIN_STOPS: 3,
@@ -151,4 +153,12 @@ export function stopConfigFor(multiplier: number, config: GameConfig = gameConfi
 
 export function formatMultiplier(m: number): string {
   return `${m}x`;
+}
+
+/**
+ * What a stop is worth before the streak tier is applied: 50, 100, 200… This is
+ * how players see the stops; the streak tier is the only multiplier they see.
+ */
+export function stopPoints(multiplier: number, config: GameConfig = gameConfig): number {
+  return Math.round(config.BASE_POINTS * multiplier);
 }

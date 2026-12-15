@@ -144,18 +144,23 @@ export function pickView(p: PickRow | null): PickView | null {
 
 export interface MyCardState {
   pick: PickView | null;
+  /** The player chose to sit this card out. */
+  satOut: boolean;
   eligibility: PickEligibility;
   streak: MeStreakView;
   profileComplete: boolean;
 }
 
 export async function myCardState(db: Db, user: User, card: { id: string; gameDay: string } | null): Promise<MyCardState> {
-  const pick = card ? await db.pick.findUnique({ where: { userId_cardId: { userId: user.id, cardId: card.id } } }) : null;
+  const key = card ? { userId_cardId: { userId: user.id, cardId: card.id } } : null;
+  const pick = key ? await db.pick.findUnique({ where: key }) : null;
+  const satOut = key && !pick ? Boolean(await db.abstention.findUnique({ where: key })) : false;
   const eligibility = card
     ? await pickEligibility(db, user.id, card.gameDay)
     : { safeStopDisabled: false, consecutiveSafePicks: 0, reason: null };
   return {
     pick: pickView(pick),
+    satOut,
     eligibility,
     streak: streakView(user, card?.gameDay ?? gameDayFor(new Date())),
     profileComplete: Boolean(user.displayName && user.dateOfBirth && user.region && user.ageConfirmedAt),
