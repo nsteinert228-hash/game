@@ -88,4 +88,7 @@ for (const r of rows) {
 const worst = rows.reduce((a, b) => (b.mean > a.mean ? b : a));
 const edge = (worst.mean / base - 1) * 100;
 console.log(`\nBest strategy: ${worst.name} (${edge.toFixed(1)}% vs always 1x)`);
-if (edge > 10) console.log("WARNING: a strategy beats always-1x by more than 10%.");
+if (edge > 10) {
+  console.log("WARNING: a strategy beats always-1x by more than 10%.");
+  process.exitCode = 1;
+}

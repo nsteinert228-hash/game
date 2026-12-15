@@ -78,6 +78,11 @@ export async function replaceOpenCard(cardId: string, actorId: string, mode: "au
     return { voided: card.id, replacement: r.replacement };
   }
   if (!manual) throw new AppError("bad_request", "Replacement card details required");
+  // Validate before voiding so a bad replacement never leaves the day without a card.
+  const { stopStructureProblems } = await import("@/lib/cards");
+  const problems = stopStructureProblems(manual.stops);
+  if (problems.length) throw new AppError("validation_failed", `Replacement lines: ${problems.join("; ")}`);
+  if (new Date(manual.startsAt) <= new Date()) throw new AppError("validation_failed", "Replacement game has already started");
   const { notifyPickersOfVoid } = await import("@/lib/notify");
   const { voidUnsettledCard } = await import("@/lib/cards");
   const { affectedUserIds } = await voidUnsettledCard(card.id, reason, actorId, new Date());

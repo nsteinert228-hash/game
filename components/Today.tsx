@@ -247,7 +247,7 @@ export function Today({ initial }: { initial: TodayData }) {
             {status !== "open" ? (
               <>
                 <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">
-                  How everyone picked{card.totalPicks != null ? ` · ${card.totalPicks} picks` : ""}
+                  How everyone picked{card.totalPicks != null ? ` · ${card.totalPicks} pick${card.totalPicks === 1 ? "" : "s"}` : ""}
                 </h2>
                 <Slider stops={card.stops} value={me?.pick?.cardStopId ?? null} readOnly statLabel={card.statLabel} showShares />
               </>

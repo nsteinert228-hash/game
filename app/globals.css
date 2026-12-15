@@ -37,3 +37,8 @@ body {
     animation: none !important;
   }
 }
+
+/* Admin screens use a wider column than the phone-first player app. */
+body:has(.admin) .max-w-xl {
+  max-width: 72rem;
+}

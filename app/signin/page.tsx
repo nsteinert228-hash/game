@@ -32,11 +32,13 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       throw e;
     }
     try {
-      await signIn("nodemailer", { email, redirectTo: after });
+      // redirect: false so we land on our own check-email page, not Auth.js's default one.
+      await signIn("nodemailer", { email, redirectTo: after, redirect: false });
     } catch (e) {
       if (e instanceof AuthError) redirect(`/signin?error=send&callbackUrl=${encodeURIComponent(callbackUrl)}`);
-      throw e; // redirect
+      throw e;
     }
+    redirect("/signin/check-email");
   }
 
   async function googleSignIn() {

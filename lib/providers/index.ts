@@ -19,7 +19,8 @@ export function getProviders(): Providers {
   if (kind === "fixture") {
     const dirs = (process.env.FIXTURE_DIR ?? "fixtures/dev,fixtures/recorded")
       .split(",")
-      .map((d) => path.resolve(process.cwd(), d.trim()))
+      // Fixture mode is for development and tests only; keep fixtures out of the server trace.
+      .map((d) => path.resolve(/*turbopackIgnore: true*/ process.cwd(), d.trim()))
       .filter((d) => fs.existsSync(d));
     const store = new FixtureStore();
     for (const d of dirs) store.add(FixtureStore.fromDirectory(d).byKeyCalls());
