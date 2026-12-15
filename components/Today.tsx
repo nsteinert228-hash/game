@@ -27,7 +27,8 @@ async function readCard<T>(url: string, signal?: AbortSignal): Promise<T | undef
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
     if (signal?.aborted) return;
     try {
-      const res = await fetch(url, { signal, cache: "no-store" });
+      const timeout = AbortSignal.timeout(8000);
+      const res = await fetch(url, { signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout, cache: "no-store" });
       if (res.ok) return await res.json();
       if (res.status < 500) return;
     } catch {
@@ -36,7 +37,9 @@ async function readCard<T>(url: string, signal?: AbortSignal): Promise<T | undef
   }
 }
 
-export function Today({ initial, initialPortrait }: { initial: TodayData; initialPortrait?: CardContext["portrait"] }) {
+export function Today({ initial, initialPortrait, initialGames }: {
+  initial: TodayData; initialPortrait?: CardContext["portrait"]; initialGames?: CardContext["games"];
+}) {
   const [data, setData] = useState<TodayData>(initial);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -48,9 +51,12 @@ export function Today({ initial, initialPortrait }: { initial: TodayData; initia
   const card = data.card;
   const me = data.me;
 
-  const [context, setContext] = useState<CardContext | null>(null);
+  const [context, setContext] = useState<CardContext | null>(() =>
+    initial.card && initialGames?.length ? { cardId: initial.card.id, games: initialGames, live: null } : null);
+  const [retry, setRetry] = useState(0);
   const [contextDone, setContextDone] = useState<string>();
   const current = context?.cardId === card?.id ? context : null;
+  const hasGames = Boolean(current?.games.length);
   const latest = useRef(0);
   const refresh = useCallback(async () => {
     const id = ++latest.current;
@@ -95,6 +101,7 @@ export function Today({ initial, initialPortrait }: { initial: TodayData; initia
 
   useEffect(() => {
     if (!card || card.sport !== "nba" || status === "void") return;
+    if (hasGames && status !== "locked") return;
     const controller = new AbortController();
     let pending = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -107,14 +114,20 @@ export function Today({ initial, initialPortrait }: { initial: TodayData; initia
       if (controller.signal.aborted) return;
       setContextDone(card.id);
       if (next?.cardId === card.id) {
-        setContext(prev => ({ ...next, portrait: next.portrait ?? (prev?.cardId === card.id ? prev.portrait : null) }));
+        setContext(prev => {
+          const prior = prev?.cardId === card.id ? prev : null;
+          return { ...next, portrait: next.portrait ?? prior?.portrait,
+            games: next.games.length ? next.games : prior?.games ?? [] };
+        });
       }
-      if (status === "locked" || next === undefined) timer = setTimeout(poll, 30000);
+      if (status === "locked" || !next?.games.length || next.cardId !== card.id) {
+        timer = setTimeout(poll, 30000);
+      }
     };
     void poll();
     document.addEventListener("visibilitychange", poll);
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", poll); };
-  }, [card?.id, card?.sport, card?.status, status]);
+  }, [card?.id, card?.sport, card?.status, status, hasGames, retry]);
 
   const rules = rulesForCard(card?.configVersion ?? gameConfig.CONFIG_VERSION);
   const streak = me?.streak ?? emptyStreak(data.gameDay.slice(0, 7));
@@ -187,7 +200,7 @@ export function Today({ initial, initialPortrait }: { initial: TodayData; initia
   const recent = live && now.getTime() - Date.parse(live.checkedAt) < 120000 ? live : null;
   const pace = regulationPace(recent);
   const target = pickedStop ? Math.floor(pickedStop.line) + 1 : null;
-  const chartStop = choosing ? selectedStop : pickedStop ?? card.stops.find(stop => stop.multiplier === 1);
+  const chartStop = (choosing ? selectedStop : pickedStop) ?? card.stops.find(stop => stop.multiplier === 1);
   const available = card.stops.filter(stop => !disabledIds.includes(stop.id));
 
   // What a hit at the selected stop does to the steps.
@@ -198,7 +211,16 @@ export function Today({ initial, initialPortrait }: { initial: TodayData; initia
           threes={card.statType === "threes_made"} lines={available.map(stop => stop.line)}
           onLine={choosing ? line => setSelected(available.find(stop => stop.line === line)!.id) : undefined} />
       ) : null;
-  const loadingChart = card.sport === "nba" && contextDone !== card.id && status === "open";
+  const loadingChart = card.sport === "nba" && !hasGames && contextDone !== card.id && status !== "void";
+  const historyPanel = chart ?? (card.sport !== "nba" || status === "void" ? null :
+    loadingChart ? <div className="court-loading" role="status">Loading recent games…</div> :
+    <div className="flex items-center justify-between gap-2 text-sm text-muted" role="status">
+      Recent games unavailable
+      <button type="button" className="btn btn-text" onClick={() => {
+        setContextDone(undefined);
+        setRetry(n => n + 1);
+      }}>Retry</button>
+    </div>);
   const filled = stepsInTier(streak);
   return (
     <div className="court">
@@ -280,7 +302,7 @@ export function Today({ initial, initialPortrait }: { initial: TodayData; initia
                 <strong data-testid="preview-points">{preview ? "+"+preview.points.toLocaleString("en-US") : "–"}</strong>
               </div>
             </div>
-            {loadingChart ? <div className="court-loading" role="status">Loading recent games…</div> : chart}
+            {historyPanel}
             <Slider stops={card.stops} value={selectedStop?.id ?? null} onChange={setSelected} disabledIds={disabledIds} statLabel={card.statLabel} />
             {preview && <div className="court-summary">
               <div className="court-steps" aria-hidden="true">
@@ -389,7 +411,7 @@ export function Today({ initial, initialPortrait }: { initial: TodayData; initia
         )}
       </section>
 
-      {!choosing && chart}
+      {!choosing && historyPanel}
 
       {me && !me.profileComplete && (
         <p className="mt-6 text-center text-sm">

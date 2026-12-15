@@ -36,6 +36,8 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   }}));
   // The first game-log read fails. The chart must recover without a reload.
   await page.route("**/api/cards/context", route => route.fulfill({ status: 500 }), { times: 1 });
+  // A successful but empty response should offer a retry, too.
+  await page.route("**/api/cards/context", route => route.fulfill({ json: { cardId, games: [], live: null } }), { times: 1 });
   // Landing: the card and slider are visible without signing in.
   const started = Date.now();
   // The server-rendered card may be up to 15 s stale; the client refetches at once.
@@ -46,6 +48,8 @@ test("sign up, pick, sit out, pick again, admin settles, player sees the result 
   await expect(page.getByTestId("tier")).toHaveText("1x");
   await expect(page.getByTestId("season-points")).toHaveText("0");
   await expect(page.getByTestId("steps")).toHaveText("0 of 3 steps to 2x");
+  await expect(page.getByText("Recent games unavailable")).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByText("4/6 over 27.5")).toBeVisible();
   // The 50 stop scores but gives no step; harder picks can advance multiple steps.
   await page.getByRole("radio", { name: /worth 50$/ }).check();
