@@ -31,7 +31,7 @@ The project is in `us-west-2`, so the app's functions run in Vercel's `pdx1` reg
 
 `postgresql://postgres.vxyyqhyhdkgqzpyvxlld:YOUR_PASSWORD@aws-0-us-west-2.pooler.supabase.com:5432/postgres?sslmode=require&connection_limit=1`
 
-(Copy the host from the dashboard rather than this example; it may be `aws-1-…`.) Use the session pooler, not the direct connection: the direct host is IPv6-only and Vercel can't reach it. The same URL works for migrations.
+(Copy the host from the dashboard rather than this example; it may be `aws-1-…`.) Use the session pooler, not the direct connection: the direct host is IPv6-only and Vercel can't reach it. Keep this session URL for Prisma migrations. On Vercel, the app and cron jobs automatically use the same shared Supabase pooler on port 6543 with `pgbouncer=true` for transaction pooling. This lets idle function instances release database connections. No separate runtime secret is needed. Local development and other database hosts use the configured URL unchanged.
 
 The app only talks to the database through Prisma, never through Supabase's Data API. A migration turns on row-level security for every table and revokes the `anon` and `authenticated` roles, so the public API key can't read anything.
 
